@@ -104,6 +104,14 @@ def bars_per_year(idx):
     return len(idx) / yrs if yrs > 0 else 252
 
 
+def _streak(tr):
+    best = cur = 0
+    for x in tr:
+        cur = cur + 1 if x <= 0 else 0
+        best = max(best, cur)
+    return best
+
+
 def stats(r, per_year, trades=None):
     r = r.dropna()
     if len(r) < 20 or r.std() == 0:
@@ -120,6 +128,9 @@ def stats(r, per_year, trades=None):
         out.update({"trades": len(tr), "winrate": f(len(w) / len(tr)) if len(tr) else None,
                     "pf": f(w.sum() / -l.sum()) if len(l) and l.sum() < 0 else None,
                     "avg_trade": f(tr.mean()) if len(tr) else None,
+                    "worst_trade": f(tr.min()) if len(tr) else None, "best_trade": f(tr.max()) if len(tr) else None,
+                    "med_loss": f(np.median(l)) if len(l) else None, "avg_win": f(w.mean()) if len(w) else None,
+                    "loss_streak": _streak(tr),
                     "t_trades": f(tr.mean() / tr.std() * math.sqrt(len(tr))) if len(tr) > 2 and tr.std() > 0 else None})
     return out
 
@@ -157,7 +168,7 @@ def _load(symbol, tf, bars, start=None):
 
 
 def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cost_pct=None, slip_pct=0.0,
-             use_swap=True, start=None):
+             use_swap=True, start=None, size=1.0):
     params = params or {}
     d, src = _load(symbol, tf, bars, start)
     sp = data.spec(symbol)
@@ -165,13 +176,14 @@ def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cos
     pos = fn(d, **params)
     c = d.close.values
     r, sp_pct, swap, cost_src, p = _net_returns(d, pos, tf, sp, cost_pct, slip_pct, use_swap)
+    r = r * size                    # ukuran posisi = size x modal
 
     trades, cur, entry_i = [], 0, None
     for i in range(len(pos)):
         if pos[i] != cur:
             if cur != 0 and entry_i is not None:
-                rr = (cur * (c[i] / c[entry_i] - 1) - (sp_pct[entry_i] + sp_pct[i]) / 2 - 2 * slip_pct / 100
-                      + swap[entry_i + 1:i + 1].sum())
+                rr = size * (cur * (c[i] / c[entry_i] - 1) - (sp_pct[entry_i] + sp_pct[i]) / 2 - 2 * slip_pct / 100
+                             + swap[entry_i + 1:i + 1].sum())
                 trades.append({"entry": str(d.index[entry_i]), "exit": str(d.index[i]), "side": int(cur),
                                "entry_px": f(c[entry_i]), "exit_px": f(c[i]), "bars": i - entry_i, "ret": f(rr)})
             cur, entry_i = pos[i], i
@@ -187,7 +199,7 @@ def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cos
     monthly = r.groupby([r.index.year, r.index.month]).apply(lambda x: (1 + x).prod() - 1)
     tr = np.array([t["ret"] for t in trades]) if trades else np.array([])
     hist = np.histogram(tr * 100, bins=24) if len(tr) > 5 else None
-    return {"symbol": symbol, "tf": tf, "strategy": name, "params": params, "source": src, "cost": cost_src,
+    return {"symbol": symbol, "tf": tf, "strategy": name, "params": params, "source": src, "cost": cost_src, "size": size,
             "swap": bool(use_swap and sp["swap_mode"] == 1), "from": str(d.index[0]), "to": str(d.index[-1]),
             "all": stats(r, py, trades), "first_half": stats(r.iloc[:half], py, tr_a),
             "second_half": stats(r.iloc[half:], py, tr_b),
@@ -382,7 +394,7 @@ def risk_calc(symbol, balance, risk_pct, entry, stop, target=None, side=None):
 
 
 # ------------------------------------------------------------------ backtest portofolio
-def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, bars=30000, use_swap=True):
+def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, bars=30000, use_swap=True, size=1.0):
     """Strategi yang sama di beberapa simbol, bobot sama, rebalance tiap bar (tanpa leverage)."""
     params = params or {}
     name, fn = STRATEGIES[strategy]
@@ -394,7 +406,7 @@ def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, b
             per[s] = {"error": str(e)}
             continue
         srcs.add(src)
-        r = _net_returns(d, fn(d, **params), tf, data.spec(s), use_swap=use_swap)[0]
+        r = _net_returns(d, fn(d, **params), tf, data.spec(s), use_swap=use_swap)[0] * size
         rets[s] = r
         per[s] = stats(r, bars_per_year(d.index))
     if not rets:
@@ -409,7 +421,7 @@ def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, b
     step = max(1, len(eq) // 1500)
     comp = {s: [f(x) for x in (1 + R[s]).cumprod().values[::step]] for s in R}
     yearly = port.groupby(port.index.year).apply(lambda x: (1 + x).prod() - 1)
-    return {"strategy": name, "tf": tf, "symbols": list(R.columns), "source": ", ".join(sorted(srcs)),
+    return {"strategy": name, "tf": tf, "size": size, "symbols": list(R.columns), "source": ", ".join(sorted(srcs)),
             "from": str(R.index[0]), "to": str(R.index[-1]), "all": stats(port, py), "first_half": stats(port.iloc[:half], py),
             "second_half": stats(port.iloc[half:], py), "per_symbol": per,
             "corr": {"symbols": list(R.columns), "m": [[f(x) for x in row] for row in R.corr().values]},
@@ -425,14 +437,14 @@ RANK_BARS = {"M15": 100000, "H1": 100000, "H4": 30000, "D1": 5000}
 RANK = {"running": False, "done": 0, "total": 0, "rows": [], "current": "", "error": None, "started": None}
 
 
-def rank_run(symbols, tfs, start):
+def rank_run(symbols, tfs, start, size=1.0):
     import gc
     import threading
     import time
     if RANK["running"]:
         raise ValueError("Peringkat sedang berjalan")
     RANK.update(running=True, done=0, total=len(symbols) * len(tfs), rows=[], error=None, started=time.time(),
-                params={"symbols": symbols, "tfs": tfs, "start": start})
+                params={"symbols": symbols, "tfs": tfs, "start": start, "size": size})
 
     def job():
         try:
@@ -448,7 +460,7 @@ def rank_run(symbols, tfs, start):
                             if k == "hold" and tf != "D1":
                                 continue
                             pos = STRATEGIES[k][1](d, **prm)
-                            r = _net_returns(d, pos, tf, sp)[0]
+                            r = _net_returns(d, pos, tf, sp)[0] * size
                             a, b, st = stats(r.iloc[:half], py), stats(r.iloc[half:], py), stats(r, py)
                             RANK["rows"].append({"sym": s, "tf": tf, "strat": k, "name": STRATEGIES[k][0], "src": src,
                                                  "from": str(d.index[0].date()), "to": str(d.index[-1].date()),

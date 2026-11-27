@@ -110,6 +110,7 @@
       <label>biaya % <input id="b-cost" placeholder="auto" style="width:60px"></label>
       <label>slip % <input id="b-slip" value="0" style="width:50px"></label>
       <label><input type="checkbox" id="b-swap" checked>swap</label>
+      <label title="Nilai posisi dibanding modal. 1 = 100% modal tanpa leverage; 0,25 = seperempat modal">ukuran × modal <input id="b-size" type="number" value="1" step="0.05" min="0.01" max="5" style="width:56px"></label>
       <button class="pri" id="b-go">GO</button>
     </div></div>
   <div id="b-out"></div>
@@ -204,7 +205,8 @@
 <section class="page" id="PORT">
   <div class="pn"><div class="ph"><h3>Backtest portofolio</h3><span class="sub">strategi sama di beberapa simbol · bobot sama · tanpa leverage</span><span class="code">PORT</span></div>
     <div class="tb"><label>Simbol <input id="po-syms" value="BTCUSD,ETHUSD" style="width:260px"></label><select id="po-tf"><option>H1</option><option selected>H4</option><option>D1</option></select>
-      <select id="po-strat"></select><label>mulai <input id="po-start" type="date" value="2018-03-01"></label><label><input type="checkbox" id="po-swap" checked>swap</label><button class="pri" id="po-go">GO</button></div></div>
+      <select id="po-strat"></select><label>mulai <input id="po-start" type="date" value="2018-03-01"></label><label><input type="checkbox" id="po-swap" checked>swap</label>
+      <label>ukuran × modal <input id="po-size" type="number" value="1" step="0.05" min="0.01" max="5" style="width:56px"></label><button class="pri" id="po-go">GO</button></div></div>
   <div id="po-out"></div>
 </section>
 <section class="page" id="MULTI">
@@ -221,7 +223,9 @@
     <div class="tb"><label>Simbol <input id="rk-syms" style="width:520px" value="XAUUSD,XAGUSD,BTCUSD,ETHUSD,EURUSD,GBPUSD,USDJPY,AUDUSD,NZDUSD,USDCAD,USDCHF,EURJPY,GBPJPY,EURGBP,USOIL,UKOIL,US500,USTEC,US30,DE30,JP225,UK100"></label>
       <label><input type="checkbox" class="rk-tf" value="M15" checked>M15</label><label><input type="checkbox" class="rk-tf" value="H1" checked>H1</label>
       <label><input type="checkbox" class="rk-tf" value="H4" checked>H4</label><label><input type="checkbox" class="rk-tf" value="D1" checked>D1</label>
-      <label>mulai <input id="rk-start" type="date" value="2018-03-01"></label><button class="pri" id="rk-go">JALANKAN</button>
+      <label>mulai <input id="rk-start" type="date" value="2018-03-01"></label>
+      <label title="Nilai posisi dibanding modal. 1 = 100% modal tanpa leverage">ukuran × modal <input id="rk-size" type="number" value="1" step="0.05" min="0.01" max="5" style="width:56px"></label>
+      <button class="pri" id="rk-go">JALANKAN</button>
       <label>urutkan <select id="rk-sort"><option value="cagr">CAGR (return)</option><option value="sharpe">Sharpe</option><option value="t">t-stat</option><option value="oos">Sharpe paruh 2</option></select></label>
       <label><input type="checkbox" id="rk-robust">hanya yang lolos uji</label></div>
     <div class="pb" id="rk-out"><p class="dim">Tekan JALANKAN. Pengujian berjalan di latar belakang; halaman ini memperbarui hasilnya otomatis.</p></div></div>

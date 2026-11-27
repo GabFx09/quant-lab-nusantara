@@ -98,6 +98,13 @@ def api_get(path, q):
     raise KeyError(path)
 
 
+def _size(b):
+    v = float(b.get("size") or 1)
+    if not 0.01 <= v <= 5:
+        raise ValueError("Ukuran posisi harus 0,01–5 x modal")
+    return v
+
+
 def _date(q):
     v = q.get("start", [""])[0]
     if v and not (len(v) == 10 and v[4] == "-" and v[7] == "-" and v.replace("-", "").isdigit()):
@@ -117,7 +124,7 @@ def api_post(path, b):
         return quant.backtest(_sym({"symbol": [b.get("symbol", "BTCUSD")]}), _tf({"tf": [b.get("tf", "H4")]}),
                               b["strategy"], params, int(min(b.get("bars", 20000), 100000)),
                               None if cost in (None, "") else float(cost), float(b.get("slip_pct") or 0),
-                              bool(b.get("use_swap", True)), _date({"start": [b.get("start") or ""]}))
+                              bool(b.get("use_swap", True)), _date({"start": [b.get("start") or ""]}), _size(b))
     if path == "/api/risk":
         return quant.risk_calc(_sym({"symbol": [b["symbol"]]}), float(b["balance"]), float(b["risk_pct"]),
                                float(b["entry"]), float(b["stop"]), float(b["target"]) if b.get("target") else None)
@@ -139,7 +146,7 @@ def api_post(path, b):
         tfs = [_tf({"tf": [x]}) for x in (b.get("tfs") or ["H1", "H4", "D1"])]
         if not syms:
             raise ValueError("Isi simbol")
-        return quant.rank_run(syms, tfs, _date({"start": [b.get("start") or ""]}))
+        return quant.rank_run(syms, tfs, _date({"start": [b.get("start") or ""]}), _size(b))
     if path == "/api/montecarlo":
         return perf.montecarlo(float(b["winrate"]) / 100, float(b["rr"]), float(b["risk_pct"]), int(b.get("n_trades", 200)),
                                int(b.get("n_sims", 5000)), float(b.get("start", 1000)), float(b.get("ruin_pct", 50)),
@@ -150,7 +157,7 @@ def api_post(path, b):
             raise ValueError("Strategi tidak dikenal")
         params = {k: v for k, v in (b.get("params") or {}).items() if k in ("fast", "slow", "trend", "n", "lo", "long_only")}
         return quant.portfolio(syms, _tf({"tf": [b.get("tf", "H4")]}), b["strategy"], params,
-                               _date({"start": [b.get("start") or ""]}), use_swap=bool(b.get("use_swap", True)))
+                               _date({"start": [b.get("start") or ""]}), use_swap=bool(b.get("use_swap", True)), size=_size(b))
     if path == "/api/watchlist/set":
         syms = [_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])][:30]
         store.kv_set("watchlist", ",".join(syms))

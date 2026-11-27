@@ -435,7 +435,8 @@ async function runBt() {
   busy($("b-out"));
   try {
     const r = await api("backtest", {symbol: $("b-sym").value.trim().toUpperCase(), tf: $("b-tf").value, strategy: $("b-strat").value, params,
-      bars: Number($("b-bars").value), cost_pct: $("b-cost").value, slip_pct: $("b-slip").value, use_swap: $("b-swap").checked, start: $("b-start").value});
+      bars: Number($("b-bars").value), cost_pct: $("b-cost").value, slip_pct: $("b-slip").value, use_swap: $("b-swap").checked, start: $("b-start").value,
+      size: Number($("b-size").value) || 1});
     const a = r.all, A = r.first_half, B = r.second_half;
     const good = a.t >= 2 && A.sharpe > 0 && B.sharpe > 0;
     const row = (n, s) => `<tr><td class="amb">${n}</td><td>${s.trades ?? "—"}</td><td>${pct(s.total)}</td><td>${pct(s.cagr)}</td><td>${num(s.sharpe)}</td><td>${pct(s.maxdd)}</td><td>${num(s.t)}</td><td>${s.winrate == null ? "—" : num(s.winrate * 100, 1) + "%"}</td><td>${num(s.pf)}</td></tr>`;
@@ -447,9 +448,13 @@ async function runBt() {
       <div class="dim" style="display:flex;justify-content:space-between"><span>${num(r.hist.edges[0], 1)}%</span><span>return per trade</span><span>${num(r.hist.edges.at(-1), 1)}%</span></div>`; })() : "";
     $("b-out").innerHTML = kpis([["Total return", pct(a.total)], ["CAGR", pct(a.cagr)], ["Sharpe", num(a.sharpe)], ["Max DD", pct(a.maxdd)], ["t-stat", num(a.t)],
       ["Trade", a.trades], ["Winrate", a.winrate == null ? "—" : num(a.winrate * 100, 1) + "%"], ["Profit factor", num(a.pf)], ["Rata-rata/trade", pct(a.avg_trade, 2)], ["Exposure", num(r.exposure * 100, 0) + "%"]]) +
+      `<div class="pn"><div class="ph"><h3>Risiko per trade</h3><span class="sub">ukuran posisi ${num(r.size, 2)}× modal · % dari modal</span></div><div class="pb flush">` +
+      kpis([["Rugi biasa (median)", pct(a.med_loss, 2)], ["Rugi terbesar 1 trade", pct(a.worst_trade, 1)], ["Rata-rata menang", pct(a.avg_win, 1)], ["Menang terbesar", pct(a.best_trade, 1)],
+        ["Rugi beruntun terpanjang", a.loss_streak ?? "—"], ["Setara risiko/trade*", pct(a.med_loss == null ? null : -a.med_loss, 2)]]) +
+      `<p class="dim" style="padding:0 8px 6px">*Strategi ini tidak memakai stop loss tetap; "rugi biasa" adalah rugi median per trade. Ubah <b>ukuran × modal</b> untuk menyesuaikan — semua angka berubah sebanding.</p></div></div>` +
       `<div class="note ${good ? "good" : "bad"}">${good ? `t-stat ${num(a.t)} dan kedua paruh data positif — <b>ada bukti awal</b>. Cek OPT (ketahanan parameter) lalu uji di akun demo.`
         : `t-stat ${num(a.t)}${B.sharpe <= 0 ? ", paruh 2 (out-of-sample) tidak positif" : ""} — <b>belum ada bukti edge</b>; hasil bisa kebetulan.`}</div>
-      <p class="dim">${esc(r.strategy)} · ${esc(r.symbol)} ${esc(r.tf)} · ${esc(r.from.slice(0, 10))} → ${esc(r.to.slice(0, 10))} · ${esc(r.source)} · biaya: ${esc(r.cost)} · swap ${r.swap ? "dihitung" : "tidak"}</p>
+      <p class="dim">${esc(r.strategy)} · ${esc(r.symbol)} ${esc(r.tf)} · ${esc(r.from.slice(0, 10))} → ${esc(r.to.slice(0, 10))} · ${esc(r.source)} · biaya: ${esc(r.cost)} · swap ${r.swap ? "dihitung" : "tidak"} · ukuran posisi ${num(r.size, 2)}× modal</p>
       <div class="grid g32"><div class="pn"><div class="ph"><h3>Kurva ekuitas</h3><span class="sub"><span class="amb">━</span> strategi <span class="dim">━</span> beli &amp; tahan · log</span></div><div class="pb flush"><div id="b-eq" class="chart mid"></div><div id="b-dd" class="chart sm" style="height:110px"></div></div></div>
       <div><div class="pn"><div class="ph"><h3>Paruh data (IS vs OOS)</h3></div><div class="pb flush"><table><tr><th></th><th>Trade</th><th>Total</th><th>CAGR</th><th>Sharpe</th><th>DD</th><th>t</th><th>Win</th><th>PF</th></tr>${row("Semua", a)}${row("Paruh 1", A)}${row("Paruh 2", B)}</table></div></div>
       <div class="pn"><div class="ph"><h3>Distribusi return trade</h3></div><div class="pb">${hist}</div></div></div></div>

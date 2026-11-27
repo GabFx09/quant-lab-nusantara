@@ -104,7 +104,7 @@ async function runPort() {
   const k = $("po-strat").value;
   try {
     const r = await api("portfolio", {symbols: $("po-syms").value.split(",").map(x => x.trim()).filter(Boolean), tf: $("po-tf").value, strategy: k,
-      params: PARAMS[k], start: $("po-start").value, use_swap: $("po-swap").checked});
+      params: PARAMS[k], start: $("po-start").value, use_swap: $("po-swap").checked, size: Number($("po-size").value) || 1});
     const a = r.all, A = r.first_half, B = r.second_half, good = a.t >= 2 && A.sharpe > 0 && B.sharpe > 0;
     const row = (n, s) => `<tr><td class="amb">${n}</td><td>${pct(s.total)}</td><td>${pct(s.cagr)}</td><td>${num(s.sharpe)}</td><td>${pct(s.maxdd)}</td><td>${num(s.t)}</td></tr>`;
     $("po-out").innerHTML = kpis([["Total", pct(a.total)], ["CAGR", pct(a.cagr)], ["Sharpe", num(a.sharpe)], ["Max DD", pct(a.maxdd)], ["t-stat", num(a.t)], ["Volatilitas/thn", pct(a.vol)]]) +
@@ -200,7 +200,7 @@ const RK_PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false},
   momentum: {n: 30}, rsi_revert: {n: 14, lo: 30}, hold: {}};
 async function rkStart() {
   const tfs = [...document.querySelectorAll(".rk-tf:checked")].map(x => x.value);
-  try { RK = await api("rank/start", {symbols: $("rk-syms").value.split(",").map(x => x.trim()).filter(Boolean), tfs, start: $("rk-start").value}); rkDraw(); rkPoll(); }
+  try { RK = await api("rank/start", {symbols: $("rk-syms").value.split(",").map(x => x.trim()).filter(Boolean), tfs, start: $("rk-start").value, size: Number($("rk-size").value) || 1}); rkDraw(); rkPoll(); }
   catch (e) { toast(e.message); }
 }
 function rkPoll() {
@@ -225,7 +225,8 @@ function rkDraw() {
     kpis([["Uji selesai", RK.n_tests], ["Positif (CAGR > 0)", ok.filter(r => r.cagr > 0).length], ["Lolos t ≥ 2 + 2 paruh", ok.filter(good).length],
       [`Lolos Bonferroni (t ≥ ${num(thr)})`, ok.filter(robust).length], ["Gagal data", errs.length]]) +
     (best ? `<div class="note good">Return tertinggi yang <b>juga lolos uji</b> (t ≥ 2, positif di kedua paruh): <b class="amb">${esc(best.sym)} ${esc(best.tf)} — ${esc(best.name)}</b>, CAGR ${pct(best.cagr)}, Sharpe ${num(best.sharpe)}, max DD ${pct(best.maxdd)}.</div>` : "") +
-    `<div class="note">Ada ${RK.n_tests} kombinasi yang diuji, jadi beberapa akan terlihat bagus <b>hanya karena kebetulan</b>. Peringkat teratas menurut return belum tentu yang terbaik: perhatikan kolom t, paruh 2, dan Max DD. Baris <span class="up">hijau</span> = t ≥ 2 & kedua paruh positif; ★ = lolos ambang Bonferroni (t ≥ ${num(thr)}). Klik baris untuk backtest detail.</div>
+    `<p class="dim">Ukuran posisi: <b class="amb">${num((RK.params && RK.params.size) || 1, 2)}× modal</b> (1 = 100% modal tanpa leverage, tanpa stop loss tetap).</p>
+    <div class="note">Ada ${RK.n_tests} kombinasi yang diuji, jadi beberapa akan terlihat bagus <b>hanya karena kebetulan</b>. Peringkat teratas menurut return belum tentu yang terbaik: perhatikan kolom t, paruh 2, dan Max DD. Baris <span class="up">hijau</span> = t ≥ 2 & kedua paruh positif; ★ = lolos ambang Bonferroni (t ≥ ${num(thr)}). Klik baris untuk backtest detail.</div>
     <div class="scroll" style="max-height:640px"><table id="rk-tab"></table></div>` +
     (errs.length ? `<p class="dim">Tidak ada data: ${errs.map(e => esc(e.sym + " " + e.tf)).join(", ")}</p>` : "");
   tbl($("rk-tab"), [{h: "#", f: r => rows.indexOf(r) + 1}, {h: "Pair", f: r => `<span class="amb">${esc(r.sym)}</span>`, v: r => r.sym}, {h: "TF", f: r => esc(r.tf), v: r => r.tf},
@@ -236,7 +237,7 @@ function rkDraw() {
     {h: "Trade", f: r => r.trades, v: r => r.trades}, {h: "Exposure", f: r => num(r.exposure * 100, 0) + "%", v: r => r.exposure},
     {h: "Periode", f: r => `<span class="dim">${esc(r.from.slice(0, 7))}→${esc(r.to.slice(0, 7))}</span>`}], rows,
     {rowCls: r => good(r) ? "bg-up" : "", click: r => {
-      $("b-sym").value = r.sym; $("b-tf").value = r.tf; $("b-start").value = $("rk-start").value;
+      $("b-sym").value = r.sym; $("b-tf").value = r.tf; $("b-start").value = $("rk-start").value; $("b-size").value = (RK.params && RK.params.size) || 1;
       const go2 = () => { loaded.BT = true; $("b-strat").value = r.strat; btParams(); go("BT", {run: true}); };
       if (!$("b-strat").options.length) btInit().then(go2); else go2();
     }});
