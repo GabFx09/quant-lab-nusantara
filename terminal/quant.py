@@ -379,3 +379,40 @@ def risk_calc(symbol, balance, risk_pct, entry, stop, target=None, side=None):
         out.update({"rr": f(tdist / dist), "profit_usd": f(tdist / sp["tick_size"] * sp["tick_value"] * lot),
                     "breakeven_winrate": f(1 / (1 + tdist / dist))})
     return out
+
+
+# ------------------------------------------------------------------ backtest portofolio
+def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, bars=30000, use_swap=True):
+    """Strategi yang sama di beberapa simbol, bobot sama, rebalance tiap bar (tanpa leverage)."""
+    params = params or {}
+    name, fn = STRATEGIES[strategy]
+    rets, per, srcs = {}, {}, set()
+    for s in symbols:
+        try:
+            d, src = _load(s, tf, bars, start)
+        except Exception as e:
+            per[s] = {"error": str(e)}
+            continue
+        srcs.add(src)
+        r = _net_returns(d, fn(d, **params), tf, data.spec(s), use_swap=use_swap)[0]
+        rets[s] = r
+        per[s] = stats(r, bars_per_year(d.index))
+    if not rets:
+        raise ValueError("Tidak ada data untuk simbol yang dipilih")
+    R = pd.DataFrame(rets).sort_index()
+    R = R[R.index >= max(r.index[0] for r in rets.values())].fillna(0.0)   # periode bersama
+    port = R.mean(axis=1)
+    py = bars_per_year(R.index)
+    half = len(port) // 2
+    eq = (1 + port).cumprod()
+    dd = eq / eq.cummax() - 1
+    step = max(1, len(eq) // 1500)
+    comp = {s: [f(x) for x in (1 + R[s]).cumprod().values[::step]] for s in R}
+    yearly = port.groupby(port.index.year).apply(lambda x: (1 + x).prod() - 1)
+    return {"strategy": name, "tf": tf, "symbols": list(R.columns), "source": ", ".join(sorted(srcs)),
+            "from": str(R.index[0]), "to": str(R.index[-1]), "all": stats(port, py), "first_half": stats(port.iloc[:half], py),
+            "second_half": stats(port.iloc[half:], py), "per_symbol": per,
+            "corr": {"symbols": list(R.columns), "m": [[f(x) for x in row] for row in R.corr().values]},
+            "yearly": {int(k): f(v) for k, v in yearly.items()},
+            "time": [int(t.timestamp()) for t in eq.index[::step]], "equity": [f(x) for x in eq.values[::step]],
+            "dd": [f(x) for x in dd.values[::step]], "components": comp}

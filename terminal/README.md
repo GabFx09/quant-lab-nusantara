@@ -20,6 +20,20 @@ Terminal riset pribadi bergaya Fincept Terminal. Jalan di komputer sendiri, di `
 | Paper Trading | Akun simulasi $10.000 dengan SL/TP, harga live | lokal (SQLite) |
 | Jurnal | Catatan trade nyata; statistik per setup dan per simbol; kurva P/L | lokal (SQLite) |
 
+## Tambahan (versi 3)
+Tampilan gaya terminal profesional: command line (`XAUUSD GP H4`, `BTCUSD BT`, `HELP`), pita harga, dan lampu sesi pasar.
+
+| Kode | Isi |
+|---|---|
+| LP | Launchpad 6 panel; watchlist bisa diubah (`WL ADD XAGUSD`) |
+| MOV / CS | Peta naik-turun semua simbol MT5; kekuatan 8 mata uang |
+| OPT / SEAS | Heatmap ketahanan parameter; statistik per jam/hari dengan koreksi Bonferroni |
+| PORT | Backtest portofolio multi-simbol |
+| MC | Monte Carlo: peluang bangkrut, drawdown, rugi beruntun |
+| PERF | Analisis trading sendiri dari riwayat MT5: kebocoran per jam/simbol/lama posisi, balas dendam, overtrading |
+| MULTI | 4 grafik sekaligus |
+| ALRT / ACCT | Alert harga/sinyal; monitor akun MT5 (hanya baca) |
+
 ## Keamanan
 - **Tidak ada fungsi kirim order.** Kode hanya membaca data MT5 (`copy_rates`, `symbol_info`, `tick`, `account_info`). Paper trading murni simulasi lokal.
 - Server hanya bisa dibuka dari komputer ini (127.0.0.1). Permintaan dari host lain dan form lintas situs ditolak.

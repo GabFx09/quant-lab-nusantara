@@ -23,7 +23,7 @@
 <!-- ===================== LAUNCHPAD ===================== -->
 <section class="page" id="LP">
   <div class="grid lp">
-    <div class="pn"><div class="ph"><h3>Monitor</h3><span class="sub">live · klik = grafik</span><span class="code">WL</span></div><div class="pb flush"><table id="lp-wl"></table></div></div>
+    <div class="pn"><div class="ph"><h3>Monitor</h3><span class="sub">live · klik = grafik</span><input id="wl-add" class="sym" placeholder="+ simbol" title="Ketik simbol MT5 lalu Enter untuk menambah" style="width:78px;padding:0 3px;margin-left:auto" list="symlist"><span class="code" style="margin-left:6px">WL</span></div><div class="pb flush"><table id="lp-wl"></table></div></div>
     <div class="pn"><div class="ph"><h3 id="lp-ct">XAUUSD H1</h3><span class="sub" id="lp-cs"></span><span class="code">GP</span></div><div class="pb flush"><div id="lp-chart" class="chart lp"></div></div></div>
     <div class="pn"><div class="ph"><h3>Indeks dunia</h3><span class="code">WEI</span></div><div class="pb flush"><table id="lp-wei"></table></div></div>
     <div class="pn"><div class="ph"><h3>Sinyal EMA 9/21+200</h3><span class="code">SCAN</span></div><div class="pb flush"><table id="lp-sig"></table></div></div>
@@ -179,6 +179,43 @@
       <button class="pri" id="j-add">SIMPAN</button><button id="j-imp">Impor riwayat MT5</button></div></div>
   <div id="j-out"></div>
 </section>
+<section class="page" id="PERF">
+  <div class="pn"><div class="ph"><h3>Analisis trading saya</h3><span class="sub">dari riwayat deal MT5 · hanya membaca · jam = WIB</span><span class="code">PERF</span></div>
+    <div class="tb"><label>Periode <select id="pf-days"><option value="30">30 hari</option><option value="90">90 hari</option><option value="180">180 hari</option><option value="365" selected>1 tahun</option><option value="1095">3 tahun</option></select></label><button class="pri" id="pf-go">GO</button></div></div>
+  <div id="pf-out"></div>
+</section>
+<section class="page" id="MC">
+  <div class="grid" style="grid-template-columns:320px 1fr">
+    <div class="pn"><div class="ph"><h3>Monte Carlo risiko</h3><span class="code">MC</span></div>
+      <div class="form">
+        <label>Winrate %</label><input id="mc-wr" type="number" value="45" step="1">
+        <label>Reward : risk (R)</label><input id="mc-rr" type="number" value="1.5" step="0.1">
+        <label>Risiko per trade %</label><input id="mc-risk" type="number" value="1" step="0.25">
+        <label>Jumlah trade</label><input id="mc-n" type="number" value="200">
+        <label>Modal awal $</label><input id="mc-start" type="number" value="1000">
+        <label>"Bangkrut" bila turun %</label><input id="mc-ruin" type="number" value="50">
+        <label>Bunga majemuk</label><span><input type="checkbox" id="mc-comp" checked></span>
+        <span></span><span><button id="mc-mine">Isi dari trading saya</button> <button class="pri" id="mc-go">SIMULASI</button></span>
+      </div>
+      <div class="pb dim">5.000 urutan trade acak dengan winrate & R yang sama. Menunjukkan rentang hasil yang <b class="amb">wajar terjadi</b> hanya karena keberuntungan.</div></div>
+    <div id="mc-out"></div>
+  </div>
+</section>
+<section class="page" id="PORT">
+  <div class="pn"><div class="ph"><h3>Backtest portofolio</h3><span class="sub">strategi sama di beberapa simbol · bobot sama · tanpa leverage</span><span class="code">PORT</span></div>
+    <div class="tb"><label>Simbol <input id="po-syms" value="BTCUSD,ETHUSD" style="width:260px"></label><select id="po-tf"><option>H1</option><option selected>H4</option><option>D1</option></select>
+      <select id="po-strat"></select><label>mulai <input id="po-start" type="date" value="2018-03-01"></label><label><input type="checkbox" id="po-swap" checked>swap</label><button class="pri" id="po-go">GO</button></div></div>
+  <div id="po-out"></div>
+</section>
+<section class="page" id="MULTI">
+  <div class="tb" style="border:1px solid var(--line);margin-bottom:6px"><span class="amb">4 grafik</span>
+    <span id="mu-ctl"></span><button class="pri" id="mu-go">GO</button><span class="dim">auto refresh 30 dtk</span></div>
+  <div class="grid g2" id="mu-grid"></div>
+</section>
+<section class="page" id="CS">
+  <div class="pn"><div class="ph"><h3>Kekuatan mata uang</h3><span class="sub">rata-rata % perubahan terhadap 7 mata uang lain · 28 pasangan MT5</span><span class="code">CS</span></div>
+    <div class="pb" id="cs-out"></div></div>
+</section>
 <section class="page" id="HELP">
   <div class="pn"><div class="ph"><h3>Daftar perintah</h3><span class="code">HELP</span></div><div class="pb flush"><table class="help" id="h-tab"></table></div></div>
 </section>
@@ -187,5 +224,6 @@
 <div class="toast" id="toast"></div>
 <datalist id="symlist"></datalist>
 <script src="app.js"></script>
+<script src="app2.js"></script>
 </body>
 </html>

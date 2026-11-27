@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import data, feeds, quant, store
+from . import data, feeds, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 STATIC = Path(__file__).resolve().parent / "static"
@@ -41,11 +41,16 @@ def _tf(q, default="H1"):
     return t
 
 
+def _wl():
+    v = store.kv_get("watchlist")
+    return v.split(",") if v else list(data.WATCHLIST)
+
+
 def api_get(path, q):
     if path == "/api/status":
-        return {"mt5": data.mt5_status(), "watchlist": data.WATCHLIST}
+        return {"mt5": data.mt5_status(), "watchlist": _wl()}
     if path == "/api/watchlist":
-        return data.watchlist_quotes(_syms(q, data.WATCHLIST))
+        return data.watchlist_quotes(_syms(q, _wl()))
     if path == "/api/global":
         return data.global_markets()
     if path == "/api/chart":
@@ -82,6 +87,10 @@ def api_get(path, q):
     if path == "/api/optimize":
         return quant.optimize(_sym(q), _tf(q, "H4"), _num(q, "bars", 20000, int), trend=_num(q, "trend", 200, int),
                               start=_date(q))
+    if path == "/api/perf":
+        return perf.performance(_num(q, "days", 365, int))
+    if path == "/api/cs":
+        return perf.currency_strength(_tf(q, "D1"))
     if path == "/api/seasonality":
         return quant.seasonality(_sym(q), _num(q, "bars", 80000, int), start=_date(q))
     raise KeyError(path)
@@ -123,6 +132,21 @@ def api_post(path, b):
     if path == "/api/paper/close":
         store.paper_close(b["id"])
         return store.paper_state()
+    if path == "/api/montecarlo":
+        return perf.montecarlo(float(b["winrate"]) / 100, float(b["rr"]), float(b["risk_pct"]), int(b.get("n_trades", 200)),
+                               int(b.get("n_sims", 5000)), float(b.get("start", 1000)), float(b.get("ruin_pct", 50)),
+                               compounding=bool(b.get("compounding", True)))
+    if path == "/api/portfolio":
+        syms = [x for x in (_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])[:12])]
+        if b.get("strategy") not in quant.STRATEGIES:
+            raise ValueError("Strategi tidak dikenal")
+        params = {k: v for k, v in (b.get("params") or {}).items() if k in ("fast", "slow", "trend", "n", "lo", "long_only")}
+        return quant.portfolio(syms, _tf({"tf": [b.get("tf", "H4")]}), b["strategy"], params,
+                               _date({"start": [b.get("start") or ""]}), use_swap=bool(b.get("use_swap", True)))
+    if path == "/api/watchlist/set":
+        syms = [_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])][:30]
+        store.kv_set("watchlist", ",".join(syms))
+        return {"watchlist": syms}
     if path == "/api/journal/import":
         return store.journal_import_mt5()
     if path == "/api/alerts/add":

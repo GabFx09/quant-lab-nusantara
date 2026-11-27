@@ -67,7 +67,8 @@ function toast(msg) {
 const PAGES = [
   ["LP", "Launchpad"], ["GP", "Grafik"], ["SCAN", "Scanner"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
   ["ECO", "Kalender"], ["ECST", "Makro"], ["EQ", "Saham"], ["BT", "Backtest"], ["OPT", "Ketahanan"], ["SEAS", "Jam & hari"],
-  ["RISK", "Risiko"], ["LOT", "Lot"], ["ALRT", "Alert"], ["ACCT", "Akun MT5"], ["PT", "Paper"], ["JRNL", "Jurnal"], ["HELP", "Bantuan"]];
+  ["RISK", "Risiko"], ["LOT", "Lot"], ["MC", "Monte Carlo"], ["PORT", "Portofolio"], ["MULTI", "4 grafik"], ["CS", "Kekuatan FX"],
+  ["ALRT", "Alert"], ["ACCT", "Akun MT5"], ["PERF", "Analisis saya"], ["PT", "Paper"], ["JRNL", "Jurnal"], ["HELP", "Bantuan"]];
 const HELP = [
   ["XAUUSD", "Buka grafik simbol (sama dengan XAUUSD GP)"], ["XAUUSD GP H4", "Grafik dengan timeframe M5/M15/M30/H1/H4/D1"],
   ["BTCUSD BT", "Backtest simbol"], ["BTCUSD OPT", "Uji ketahanan parameter EMA (heatmap)"], ["XAUUSD SEAS", "Statistik per jam & hari"],
@@ -75,7 +76,9 @@ const HELP = [
   ["LP", "Launchpad: monitor, grafik, indeks, sinyal, berita, kalender"], ["SCAN", "Scanner sinyal semua simbol"], ["MOV", "Peta naik/turun semua simbol MT5"],
   ["WEI", "Indeks & aset dunia"], ["TOP [kata]", "Berita, opsional dengan kata kunci — mis. TOP GOLD"], ["ECO", "Kalender ekonomi minggu ini"],
   ["ECST", "Data makro AS (yield, CPI, Fed, M2…)"], ["EQ BBCA.JK", "Fundamental saham (IDX pakai .JK)"], ["RISK", "Volatilitas, VaR, korelasi, portofolio"],
-  ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
+  ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["PERF", "Analisis trading Anda: di mana untung/rugi (jam, simbol, lama posisi, perilaku)"],
+  ["MC", "Monte Carlo: risiko bangkrut & drawdown dari winrate, R, risiko/trade"], ["PORT", "Backtest portofolio multi-simbol"],
+  ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
   ["Esc", "Kembali ke command line"], ["↑ / ↓", "Riwayat perintah"]];
 const loaded = {};
 let current = "LP";
@@ -101,6 +104,7 @@ function runCmd(raw) {
   if (!t.length) return;
   cmdHist.push(raw); cmdPos = cmdHist.length;
   const codes = PAGES.map(p => p[0]);
+  if (t[0] === "WL" && t[2]) return wlEdit(t[1] === "DEL" ? "del" : "add", t[2]);
   if (codes.includes(t[0])) {
     if (t[0] === "TOP") { $("n-q").value = t.slice(1).join(" "); return go("TOP", {reload: true}); }
     if (t[0] === "EQ" && t[1]) { $("e-t").value = t[1]; return go("EQ", {reload: true}); }
@@ -174,7 +178,8 @@ function drawMonitor() {
     {h: "Ask", f: r => px(r.ask)},
     {h: "Chg%", f: r => sgn(r.chg_pct, 2), v: r => r.chg_pct},
     {h: "Sprd", f: r => `<span class="dim">${num(r.spread, dig(r.ask))}</span>`},
-    {h: "20H", f: r => spark(r.spark)}], WL, {click: r => { lpSym = r.symbol; lpChart(); }});
+    {h: "20H", f: r => spark(r.spark)}, {h: "", f: r => `<span class="dim wl-x" data-x="${esc(r.symbol)}" title="hapus dari watchlist">×</span>`}], WL, {click: r => { lpSym = r.symbol; lpChart(); }});
+  el.querySelectorAll(".wl-x").forEach(x => x.onclick = e => { e.stopPropagation(); wlEdit("del", x.dataset.x); });
   WL.forEach(r => {
     const old = prevPx[r.symbol], cell = el.querySelector(`[data-p="${CSS.escape(r.symbol)}"]`);
     if (old != null && cell && r.bid !== old) cell.parentElement.classList.add(r.bid > old ? "flash-up" : "flash-dn");

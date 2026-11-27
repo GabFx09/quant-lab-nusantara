@@ -234,3 +234,14 @@ def alerts_check():
             except Exception as e:
                 a["error"] = str(e)
     return {"alerts": rows, "fired": fired}
+
+
+def kv_get(k):
+    with conn() as c:
+        r = c.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return r[0] if r else None
+
+
+def kv_set(k, v):
+    with _lock, conn() as c:
+        c.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
