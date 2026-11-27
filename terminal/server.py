@@ -1,0 +1,180 @@
+"""Quant Lab Terminal — server lokal (hanya 127.0.0.1). Jalankan: python -m terminal.server"""
+import json
+import mimetypes
+import sys
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import data, feeds, quant, store
+
+HOST, PORT = "127.0.0.1", 8765
+STATIC = Path(__file__).resolve().parent / "static"
+
+
+def _num(q, k, default=None, cast=float):
+    v = q.get(k, [None])[0]
+    if v in (None, ""):
+        return default
+    return cast(v)
+
+
+def _syms(q, default):
+    s = q.get("symbols", [""])[0]
+    out = [x.strip().upper() for x in s.split(",") if x.strip()] if s else list(default)
+    return [x for x in out if x.replace(".", "").replace("^", "").replace("=", "").replace("-", "").isalnum()][:20]
+
+
+def _sym(q):
+    s = q.get("symbol", ["XAUUSD"])[0].upper()
+    if not s.replace(".", "").isalnum() or len(s) > 20:
+        raise ValueError("Simbol tidak valid")
+    return s
+
+
+def _tf(q, default="H1"):
+    t = q.get("tf", [default])[0].upper()
+    if t not in data.TF_MIN:
+        raise ValueError("Timeframe tidak valid")
+    return t
+
+
+def api_get(path, q):
+    if path == "/api/status":
+        return {"mt5": data.mt5_status(), "watchlist": data.WATCHLIST}
+    if path == "/api/watchlist":
+        return data.watchlist_quotes(_syms(q, data.WATCHLIST))
+    if path == "/api/global":
+        return data.global_markets()
+    if path == "/api/chart":
+        return quant.chart(_sym(q), _tf(q), _num(q, "n", 800, int), _num(q, "fast", 9, int),
+                           _num(q, "slow", 21, int), _num(q, "trend", 200, int))
+    if path == "/api/scan":
+        return quant.scan(_syms(q, data.WATCHLIST))
+    if path == "/api/spec":
+        return data.spec(_sym(q))
+    if path == "/api/strategies":
+        return {k: v[0] for k, v in quant.STRATEGIES.items()}
+    if path == "/api/analytics":
+        return quant.analytics(_syms(q, ["XAUUSD", "BTCUSD", "ETHUSD", "EURUSD", "US500"]), _num(q, "days", 365, int))
+    if path == "/api/news":
+        return feeds.news(q.get("q", [""])[0][:50])
+    if path == "/api/calendar":
+        return feeds.calendar()
+    if path == "/api/macro":
+        return feeds.macro(q.get("id", ["DGS10"])[0])
+    if path == "/api/macro_summary":
+        return feeds.macro_summary()
+    if path == "/api/equity":
+        return feeds.equity(q.get("ticker", ["AAPL"])[0])
+    if path == "/api/journal":
+        return store.journal_list()
+    if path == "/api/paper":
+        return store.paper_state()
+    raise KeyError(path)
+
+
+def api_post(path, b):
+    if path == "/api/backtest":
+        params = {k: (int(v) if float(v).is_integer() else float(v)) for k, v in (b.get("params") or {}).items()
+                  if k in ("fast", "slow", "trend", "n", "lo", "hi")}
+        if "long_only" in (b.get("params") or {}):
+            params["long_only"] = bool(b["params"]["long_only"])
+        if b.get("strategy") not in quant.STRATEGIES:
+            raise ValueError("Strategi tidak dikenal")
+        cost = b.get("cost_pct")
+        return quant.backtest(_sym({"symbol": [b.get("symbol", "BTCUSD")]}), _tf({"tf": [b.get("tf", "H4")]}),
+                              b["strategy"], params, int(min(b.get("bars", 20000), 100000)),
+                              None if cost in (None, "") else float(cost), float(b.get("slip_pct") or 0),
+                              bool(b.get("use_swap", True)))
+    if path == "/api/risk":
+        return quant.risk_calc(_sym({"symbol": [b["symbol"]]}), float(b["balance"]), float(b["risk_pct"]),
+                               float(b["entry"]), float(b["stop"]), float(b["target"]) if b.get("target") else None)
+    if path == "/api/journal/add":
+        store.journal_add(b)
+        return store.journal_list()
+    if path == "/api/journal/delete":
+        store.journal_delete(b["id"])
+        return store.journal_list()
+    if path == "/api/paper/open":
+        store.paper_open(_sym({"symbol": [b["symbol"]]}), b["side"], b["lot"], b.get("sl") or None,
+                         b.get("tp") or None, str(b.get("note", ""))[:200])
+        return store.paper_state()
+    if path == "/api/paper/close":
+        store.paper_close(b["id"])
+        return store.paper_state()
+    if path == "/api/paper/reset":
+        store.paper_reset()
+        return store.paper_state()
+    raise KeyError(path)
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _host_ok(self):
+        # tolak DNS-rebinding: hanya terima Host localhost
+        h = (self.headers.get("Host") or "").split(":")[0]
+        return h in ("127.0.0.1", "localhost")
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, default=str, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _run(self, fn, *args):
+        try:
+            self._send(200, fn(*args))
+        except KeyError as e:
+            self._send(404, {"error": f"tidak ditemukan: {e}"})
+        except Exception as e:
+            traceback.print_exc()
+            self._send(400, {"error": str(e)})
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"error": "host ditolak"})
+        u = urlparse(self.path)
+        if u.path.startswith("/api/"):
+            return self._run(api_get, u.path, parse_qs(u.query))
+        p = (STATIC / ("index.html" if u.path in ("/", "") else u.path.lstrip("/"))).resolve()
+        if STATIC not in p.parents and p != STATIC / "index.html" or not p.is_file():
+            return self._send(404, b"not found", "text/plain")
+        self._send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+
+    def do_POST(self):
+        if not self._host_ok() or "application/json" not in (self.headers.get("Content-Type") or ""):
+            return self._send(403, {"error": "ditolak"})
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            b = json.loads(self.rfile.read(min(n, 1_000_000)) or b"{}")
+        except json.JSONDecodeError:
+            return self._send(400, {"error": "JSON tidak valid"})
+        self._run(api_post, urlparse(self.path).path, b)
+
+
+def main():
+    srv = ThreadingHTTPServer((HOST, PORT), H)
+    url = f"http://{HOST}:{PORT}/"
+    print(f"Quant Lab Terminal berjalan di {url}  (Ctrl+C untuk berhenti)")
+    st = data.mt5_status()
+    print("MT5:", "tersambung (hanya baca data)" if st["connected"] else f"tidak tersambung — pakai Binance/Yahoo ({st['error']})")
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

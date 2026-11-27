@@ -1,0 +1,30 @@
+# Quant Lab Terminal
+
+Terminal riset pribadi bergaya Fincept Terminal. Jalan di komputer sendiri, di `http://127.0.0.1:8765`.
+
+**Cara menjalankan:** klik dua kali `Terminal.bat` di folder proyek, atau jalankan `python -m terminal.server`.
+
+## Modul
+| Menu | Isi | Sumber data |
+|---|---|---|
+| Dashboard | Watchlist bid/ask/spread, pasar global, sinyal H4, berita | MT5 Exness, Yahoo |
+| Grafik & Sinyal | Candlestick, EMA 9/21/200, RSI, penanda sinyal strategi, auto refresh | MT5 (cadangan: Binance/Yahoo) |
+| Scanner | Status EMA, RSI, ATR, dan posisi strategi untuk semua simbol di H1/H4/D1 | MT5 |
+| Backtest | 6 strategi; biaya spread historis per bar dan swap; uji paruh 1 vs 2; hasil per tahun; daftar trade | MT5 |
+| Analitik Risiko | Volatilitas, Sharpe, max drawdown, VaR/CVaR 95%, korelasi, portofolio | MT5 harian |
+| Kalkulator Lot | Lot dari % risiko memakai tick value MT5, biaya spread, swap per malam, R:R, winrate impas | MT5 |
+| Berita | RSS FXStreet, CoinDesk, Cointelegraph, Investing, CNBC, Kitco | RSS publik |
+| Kalender Ekonomi | Jadwal rilis data minggu ini, bisa disaring per dampak dan mata uang | faireconomy (ForexFactory) |
+| Makro | Yield AS, yield riil, Fed rate, CPI, pengangguran, dolar, M2, VIX | FRED (tanpa API key) |
+| Riset Saham | Fundamental, rasio, laporan laba rugi, grafik 2 tahun (IDX: `BBCA.JK`) | Yahoo (tidak resmi) |
+| Paper Trading | Akun simulasi $10.000 dengan SL/TP, harga live | lokal (SQLite) |
+| Jurnal | Catatan trade nyata; statistik per setup dan per simbol; kurva P/L | lokal (SQLite) |
+
+## Keamanan
+- **Tidak ada fungsi kirim order.** Kode hanya membaca data MT5 (`copy_rates`, `symbol_info`, `tick`, `account_info`). Paper trading murni simulasi lokal.
+- Server hanya bisa dibuka dari komputer ini (127.0.0.1). Permintaan dari host lain dan form lintas situs ditolak.
+- Data jurnal dan paper trading tersimpan di `data_cache/terminal.db`, tidak diunggah ke mana pun.
+
+## Tidak disertakan (dibanding Fincept)
+Agen AI (butuh API key berbayar), feed real-time berbayar, order langsung ke broker (sengaja tidak ada),
+opsi/derivatif, dan data institusional.
