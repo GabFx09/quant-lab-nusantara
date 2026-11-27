@@ -124,14 +124,8 @@ def stats(r, per_year, trades=None):
     return out
 
 
-def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cost_pct=None, slip_pct=0.0,
-             use_swap=True):
-    params = params or {}
-    d, src = data.rates(symbol, tf, bars)
-    d = d.copy()
-    sp = data.spec(symbol)
-    name, fn = STRATEGIES[strategy]
-    pos = fn(d, **params)
+def _net_returns(d, pos, tf, sp, cost_pct=None, slip_pct=0.0, use_swap=True):
+    """Return per bar setelah biaya. Posisi di close bar t berlaku untuk bar t+1."""
     c = d.close.values
     ret = np.r_[0, c[1:] / c[:-1] - 1]
     p = np.r_[0, pos[:-1]]
@@ -146,12 +140,31 @@ def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cos
     cost = np.r_[0, (dpos * (sp_pct / 2 + slip_pct / 100))[:-1]]
     swap = np.zeros(len(d))
     if use_swap and sp["swap_mode"] == 1:   # swap dalam poin per lot per malam
-        hours = data.TF_MIN[tf] / 60
-        frac = min(hours / 24, 1.0)
+        frac = min(data.TF_MIN[tf] / 60 / 24, 1.0)
         sl = sp["swap_long"] * sp["point"] / c * frac
         ss = sp["swap_short"] * sp["point"] / c * frac
         swap = np.where(p > 0, sl, np.where(p < 0, ss, 0.0)) * np.abs(p)
-    r = pd.Series(p * ret - cost + swap, index=d.index)
+    return pd.Series(p * ret - cost + swap, index=d.index), sp_pct, swap, cost_src, p
+
+
+def _load(symbol, tf, bars, start=None):
+    d, src = data.rates(symbol, tf, bars)
+    if start:
+        d = d[d.index >= pd.Timestamp(start)]
+    if len(d) < 300:
+        raise ValueError("Data terlalu sedikit untuk backtest (butuh minimal 300 bar)")
+    return d.copy(), src
+
+
+def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cost_pct=None, slip_pct=0.0,
+             use_swap=True, start=None):
+    params = params or {}
+    d, src = _load(symbol, tf, bars, start)
+    sp = data.spec(symbol)
+    name, fn = STRATEGIES[strategy]
+    pos = fn(d, **params)
+    c = d.close.values
+    r, sp_pct, swap, cost_src, p = _net_returns(d, pos, tf, sp, cost_pct, slip_pct, use_swap)
 
     trades, cur, entry_i = [], 0, None
     for i in range(len(pos)):
@@ -168,15 +181,80 @@ def backtest(symbol, tf="H4", strategy="ema_cross", params=None, bars=20000, cos
     tr_b = [t for t in trades if t["entry"] >= str(d.index[half])]
     eq = (1 + r).cumprod()
     bh = d.close / d.close.iloc[0]
+    dd = eq / eq.cummax() - 1
     step = max(1, len(eq) // 1500)
     yearly = r.groupby(r.index.year).apply(lambda x: (1 + x).prod() - 1)
+    monthly = r.groupby([r.index.year, r.index.month]).apply(lambda x: (1 + x).prod() - 1)
+    tr = np.array([t["ret"] for t in trades]) if trades else np.array([])
+    hist = np.histogram(tr * 100, bins=24) if len(tr) > 5 else None
     return {"symbol": symbol, "tf": tf, "strategy": name, "params": params, "source": src, "cost": cost_src,
             "swap": bool(use_swap and sp["swap_mode"] == 1), "from": str(d.index[0]), "to": str(d.index[-1]),
             "all": stats(r, py, trades), "first_half": stats(r.iloc[:half], py, tr_a),
             "second_half": stats(r.iloc[half:], py, tr_b),
             "yearly": {int(k): f(v) for k, v in yearly.items()},
-            "equity": [[int(t.timestamp()), f(v), f(b)] for t, v, b in zip(eq.index[::step], eq.values[::step], bh.values[::step])],
-            "trades": trades[-200:], "exposure": f(np.mean(np.abs(p)))}
+            "monthly": [[int(y), int(m), f(v)] for (y, m), v in monthly.items()],
+            "equity": [[int(t.timestamp()), f(v), f(b), f(x)] for t, v, b, x in
+                       zip(eq.index[::step], eq.values[::step], bh.values[::step], dd.values[::step])],
+            "hist": {"counts": hist[0].tolist(), "edges": [f(x) for x in hist[1]]} if hist else None,
+            "trades": trades[-300:], "exposure": f(np.mean(np.abs(p)))}
+
+
+def optimize(symbol, tf="H4", bars=20000, fasts=(5, 7, 9, 12, 15, 20), slows=(21, 30, 40, 50, 75, 100),
+             trend=200, start=None, use_swap=True):
+    """Uji ketahanan: Sharpe untuk setiap kombinasi EMA cepat x lambat. Edge yang nyata = area luas
+    yang positif, bukan satu titik terbaik."""
+    d, src = _load(symbol, tf, bars, start)
+    sp = data.spec(symbol)
+    py = bars_per_year(d.index)
+    half = len(d) // 2
+    grid = []
+    for fa in fasts:
+        row = []
+        for sl in slows:
+            if fa >= sl:
+                row.append(None)
+                continue
+            pos = pos_ema_cross(d, fa, sl, trend)
+            r = _net_returns(d, pos, tf, sp, use_swap=use_swap)[0]
+            a, b = stats(r.iloc[:half], py), stats(r.iloc[half:], py)
+            st = stats(r, py)
+            row.append({"sharpe": st.get("sharpe"), "t": st.get("t"), "cagr": st.get("cagr"),
+                        "maxdd": st.get("maxdd"), "is": a.get("sharpe"), "oos": b.get("sharpe")})
+        grid.append(row)
+    cells = [c for row in grid for c in row if c and c["sharpe"] is not None]
+    pos_share = sum(c["sharpe"] > 0 for c in cells) / len(cells) if cells else None
+    both = sum((c["is"] or 0) > 0 and (c["oos"] or 0) > 0 for c in cells) / len(cells) if cells else None
+    return {"symbol": symbol, "tf": tf, "source": src, "from": str(d.index[0]), "to": str(d.index[-1]),
+            "fasts": list(fasts), "slows": list(slows), "trend": trend, "grid": grid,
+            "share_positive": f(pos_share), "share_both_halves": f(both), "n_tests": len(cells)}
+
+
+def seasonality(symbol, bars=80000, start=None):
+    """Rata-rata return & range per jam (UTC) dan per hari, dengan t-stat dan ambang Bonferroni."""
+    from statistics import NormalDist
+    d, src = _load(symbol, "H1", bars, start)
+    r = d.close.pct_change().dropna()
+    rng = ((d.high - d.low) / d.close).loc[r.index]
+    hours = []
+    for k in range(24):
+        m = r.index.hour == k
+        x = r[m]
+        if len(x) < 30:
+            continue
+        hours.append({"k": k, "n": len(x), "mean_bp": f(x.mean() * 1e4), "range_pct": f(rng[m].mean() * 100),
+                      "up_share": f((x > 0).mean()),
+                      "t": f(x.mean() / x.std() * math.sqrt(len(x))) if x.std() else None})
+    dr = r.groupby(r.index.normalize()).apply(lambda x: (1 + x).prod() - 1)
+    days = []
+    for k in range(7):
+        x = dr[dr.index.dayofweek == k]
+        if len(x) >= 20:
+            days.append({"k": k, "n": len(x), "mean_bp": f(x.mean() * 1e4), "up_share": f((x > 0).mean()),
+                         "t": f(x.mean() / x.std() * math.sqrt(len(x))) if x.std() else None})
+    n_tests = len(hours) + len(days)
+    thr = NormalDist().inv_cdf(1 - 0.05 / 2 / max(n_tests, 1))
+    return {"symbol": symbol, "source": src, "from": str(d.index[0]), "to": str(d.index[-1]),
+            "hours": hours, "days": days, "t_threshold": f(thr)}
 
 
 # ------------------------------------------------------------------ grafik & scanner
@@ -193,7 +271,22 @@ def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200):
     for i in range(1, k):
         if pos[i] != pos[i - 1]:
             marks.append({"time": ts[i], "pos": int(pos[i]), "prev": int(pos[i - 1])})
+    full, _ = data.rates(symbol, tf, n + trend)
+    cl = full.close
+    mid, sd = cl.rolling(20).mean(), cl.rolling(20).std()
+    macd = ema(cl, 12) - ema(cl, 26)
+    sig = ema(macd, 9)
+    a = atr(full)
+    day = full.index.normalize()
+    tp = (full.high + full.low + full.close) / 3
+    vol = full.volume.replace(0, np.nan).fillna(1)
+    vwap = (tp * vol).groupby(day).cumsum() / vol.groupby(day).cumsum()
+
+    def T(x):
+        return [[t, f(v)] for t, v in zip(ts, x.tail(k))]
     return {"symbol": symbol, "tf": tf, "source": src,
+            "bb_up": T(mid + 2 * sd), "bb_mid": T(mid), "bb_dn": T(mid - 2 * sd), "vwap": T(vwap),
+            "macd": T(macd), "macd_sig": T(sig), "macd_hist": T(macd - sig), "atr": T(a),
             "candles": [[t, f(o), f(h), f(l), f(c), f(v)] for t, o, h, l, c, v in
                         zip(ts, d.open, d.high, d.low, d.close, d.volume)],
             "ema_fast": [[t, f(x)] for t, x in zip(ts, fe)], "ema_slow": [[t, f(x)] for t, x in zip(ts, se)],

@@ -8,154 +8,183 @@
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand">QUANT<span>LAB</span> TERMINAL</div>
-  <div id="status" class="muted">menyambung…</div>
-  <div id="clock" class="muted"></div>
-</header>
-<div class="layout">
-<nav id="nav">
-  <div class="sec">PASAR</div>
-  <a data-tab="dash" class="on">Dashboard</a>
-  <a data-tab="chart">Grafik &amp; Sinyal</a>
-  <a data-tab="scan">Scanner</a>
-  <div class="sec">QUANT LAB</div>
-  <a data-tab="bt">Backtest</a>
-  <a data-tab="ana">Analitik Risiko</a>
-  <a data-tab="risk">Kalkulator Lot</a>
-  <div class="sec">RISET</div>
-  <a data-tab="news">Berita</a>
-  <a data-tab="cal">Kalender Ekonomi</a>
-  <a data-tab="macro">Makro</a>
-  <a data-tab="eq">Riset Saham</a>
-  <div class="sec">WORKSPACE</div>
-  <a data-tab="paper">Paper Trading</a>
-  <a data-tab="journal">Jurnal</a>
-</nav>
+<div class="top">
+  <div class="logo">QLT</div>
+  <div class="cmdwrap"><span class="pr">&gt;</span>
+    <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Ketik perintah lalu Enter — mis. XAUUSD GP H4 · BTCUSD BT · WEI · TOP · ECO · HELP   (Esc = ke sini)">
+    <span class="go">GO</span></div>
+  <div class="sessions" id="sessions"></div>
+  <div class="clock"><span id="clk-l"></span><b id="clk-u"></b></div>
+</div>
+<nav class="fkeys" id="fkeys"></nav>
+<div class="tape"><div class="track" id="tape">memuat harga…</div></div>
+
 <main>
-
-<section id="dash" class="tab on">
-  <div class="grid2">
-    <div class="panel"><h2>Watchlist <small id="wl-src"></small></h2><table id="wl"></table></div>
-    <div class="panel"><h2>Pasar global <small>Yahoo, harian</small></h2><table id="gm"></table></div>
-  </div>
-  <div class="grid2">
-    <div class="panel"><h2>Sinyal EMA 9/21+200 (H4)</h2><table id="dash-sig"></table></div>
-    <div class="panel"><h2>Berita terbaru</h2><div id="dash-news" class="newslist"></div></div>
-  </div>
-</section>
-
-<section id="chart" class="tab">
-  <div class="bar">
-    <input id="c-sym" value="XAUUSD" size="9" list="symlist">
-    <select id="c-tf"><option>M15</option><option selected>H1</option><option>H4</option><option>D1</option></select>
-    EMA <input id="c-fast" type="number" value="9" class="n"> <input id="c-slow" type="number" value="21" class="n">
-    <input id="c-trend" type="number" value="200" class="n">
-    <button id="c-go">Muat</button>
-    <label><input type="checkbox" id="c-auto" checked> auto 30 dtk</label>
-    <span id="c-info" class="muted"></span>
-  </div>
-  <div id="c-main" class="chartbox"></div>
-  <div id="c-rsi" class="chartbox small"></div>
-</section>
-
-<section id="scan" class="tab">
-  <div class="bar">Simbol <input id="s-syms" size="60"> <button id="s-go">Scan</button></div>
-  <div class="panel"><table id="s-tab"></table>
-  <p class="muted">Posisi = status strategi EMA 9/21 + filter EMA200 (sama dengan EA). LONG/SHORT/— = flat.
-  Ingat: di riset kita hanya BTC/ETH H4 yang punya bukti positif; H1 XAUUSD belum terbukti.</p></div>
-</section>
-
-<section id="bt" class="tab">
-  <div class="bar wrap">
-    <input id="b-sym" value="BTCUSD" size="9" list="symlist">
-    <select id="b-tf"><option>M15</option><option>H1</option><option selected>H4</option><option>D1</option></select>
-    <select id="b-strat"></select>
-    <span id="b-params"></span>
-    bar <input id="b-bars" type="number" value="20000" class="n2">
-    biaya % <input id="b-cost" placeholder="auto" class="n2">
-    slip % <input id="b-slip" value="0" class="n">
-    <label><input type="checkbox" id="b-swap" checked> swap</label>
-    <button id="b-go">Jalankan</button>
-  </div>
-  <div id="b-out"></div>
-</section>
-
-<section id="ana" class="tab">
-  <div class="bar">Simbol <input id="a-syms" value="XAUUSD,BTCUSD,ETHUSD,EURUSD,US500" size="50">
-    hari <input id="a-days" type="number" value="365" class="n2"> <button id="a-go">Hitung</button></div>
-  <div id="a-out"></div>
-</section>
-
-<section id="risk" class="tab">
-  <div class="grid2">
-  <div class="panel form">
-    <h2>Kalkulator lot berbasis risiko</h2>
-    <label>Simbol <input id="r-sym" value="XAUUSD" list="symlist"></label>
-    <label>Saldo (USD) <input id="r-bal" type="number" value="1000"></label>
-    <label>Risiko per trade (%) <input id="r-pct" type="number" value="1" step="0.1"></label>
-    <label>Harga entry <input id="r-entry" type="number" step="any"></label>
-    <label>Stop loss <input id="r-sl" type="number" step="any"></label>
-    <label>Take profit (opsional) <input id="r-tp" type="number" step="any"></label>
-    <button id="r-px">Isi harga sekarang</button> <button id="r-go">Hitung</button>
-  </div>
-  <div class="panel"><h2>Hasil</h2><div id="r-out" class="muted">Isi formulir lalu tekan Hitung.</div></div>
+<!-- ===================== LAUNCHPAD ===================== -->
+<section class="page" id="LP">
+  <div class="grid lp">
+    <div class="pn"><div class="ph"><h3>Monitor</h3><span class="sub">live · klik = grafik</span><span class="code">WL</span></div><div class="pb flush"><table id="lp-wl"></table></div></div>
+    <div class="pn"><div class="ph"><h3 id="lp-ct">XAUUSD H1</h3><span class="sub" id="lp-cs"></span><span class="code">GP</span></div><div class="pb flush"><div id="lp-chart" class="chart lp"></div></div></div>
+    <div class="pn"><div class="ph"><h3>Indeks dunia</h3><span class="code">WEI</span></div><div class="pb flush"><table id="lp-wei"></table></div></div>
+    <div class="pn"><div class="ph"><h3>Sinyal EMA 9/21+200</h3><span class="code">SCAN</span></div><div class="pb flush"><table id="lp-sig"></table></div></div>
+    <div class="pn"><div class="ph"><h3>Berita utama</h3><span class="code">TOP</span></div><div class="pb"><div id="lp-news" class="news scroll" style="max-height:330px"></div></div></div>
+    <div class="pn"><div class="ph"><h3>Kalender ekonomi</h3><span class="sub" id="lp-next"></span><span class="code">ECO</span></div><div class="pb flush scroll" style="max-height:330px"><table id="lp-eco"></table></div></div>
   </div>
 </section>
 
-<section id="news" class="tab">
-  <div class="bar">Cari <input id="n-q" placeholder="gold, bitcoin, fed…"> <button id="n-go">Cari</button></div>
-  <div id="n-out" class="newslist"></div>
-</section>
-
-<section id="cal" class="tab">
-  <div class="bar">Dampak <select id="k-imp"><option value="">semua</option><option selected>High</option><option>Medium</option></select>
-  Negara <select id="k-cty"><option value="">semua</option><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>CNY</option><option>AUD</option></select>
-  <span class="muted">Waktu ditampilkan di zona waktu komputer Anda.</span></div>
-  <div class="panel"><table id="k-tab"></table></div>
-</section>
-
-<section id="macro" class="tab">
-  <div class="grid2">
-    <div class="panel"><h2>Indikator makro AS <small>FRED</small></h2><table id="m-tab"></table></div>
-    <div class="panel"><h2 id="m-title">Pilih seri</h2><div id="m-chart" class="chartbox"></div></div>
+<!-- ===================== GRAFIK ===================== -->
+<section class="page" id="GP">
+  <div class="grid g32" style="grid-template-columns:1fr 290px">
+    <div class="pn">
+      <div class="tb">
+        <input id="g-sym" class="sym" value="XAUUSD" list="symlist">
+        <span class="seg" id="g-tf"></span>
+        <label><input type="checkbox" id="g-ema" checked>EMA</label>
+        <label><input type="checkbox" id="g-bb">Bollinger</label>
+        <label><input type="checkbox" id="g-vwap">VWAP</label>
+        <label><input type="checkbox" id="g-sig" checked>Sinyal</label>
+        <label>Panel <select id="g-low"><option>RSI</option><option>MACD</option><option>ATR</option></select></label>
+        <label>EMA <input type="number" id="g-f" value="9" style="width:44px"><input type="number" id="g-s" value="21" style="width:44px"><input type="number" id="g-t" value="200" style="width:52px"></label>
+        <button class="pri" id="g-go">GO</button>
+        <span class="dim" id="g-src"></span>
+      </div>
+      <div id="g-main" class="chart"></div>
+      <div id="g-lowc" class="chart sm"></div>
+    </div>
+    <div>
+      <div class="pn"><div class="ph"><h3 id="g-qh">Kuotasi</h3><span class="code">Q</span></div><div class="pb flush"><table id="g-quote"></table></div></div>
+      <div class="pn"><div class="ph"><h3>Strategi EMA</h3><span class="code">SIG</span></div><div class="pb flush"><table id="g-strat"></table></div></div>
+      <div class="pn"><div class="ph"><h3>Spesifikasi</h3><span class="code">DES</span></div><div class="pb flush"><table id="g-spec"></table></div></div>
+    </div>
   </div>
 </section>
 
-<section id="eq" class="tab">
-  <div class="bar">Ticker <input id="e-t" value="BBCA.JK" size="12"> <button id="e-go">Cari</button>
-  <span class="muted">Contoh: BBCA.JK, TLKM.JK, AAPL, NVDA, MSFT. Data Yahoo (tidak resmi).</span></div>
+<!-- ===================== SCAN / MOV / WEI ===================== -->
+<section class="page" id="SCAN">
+  <div class="pn"><div class="ph"><h3>Scanner sinyal</h3><span class="sub">EMA 9/21 + filter EMA200 — logika sama dengan EA</span><span class="code">SCAN</span></div>
+    <div class="tb"><label>Simbol <input id="s-syms" style="width:520px"></label><button class="pri" id="s-go">GO</button></div>
+    <div class="pb flush"><table id="s-tab"></table></div>
+    <div class="note">Di riset kita hanya BTC/ETH H4 yang punya bukti positif (t 2,47); XAUUSD H1 belum terbukti. Sinyal ≠ jaminan.</div></div>
+</section>
+<section class="page" id="MOV">
+  <div class="pn"><div class="ph"><h3>Peta pergerakan</h3><span class="sub">semua simbol Market Watch MT5 · harian</span><span class="code">MOV</span></div><div class="pb"><div id="m-tiles" class="tiles"></div></div></div>
+  <div class="pn"><div class="ph"><h3>Daftar</h3><span class="sub">klik judul kolom untuk urutkan</span></div><div class="pb flush"><table id="m-tab"></table></div></div>
+</section>
+<section class="page" id="WEI">
+  <div class="pn"><div class="ph"><h3>Pasar dunia</h3><span class="sub">Yahoo Finance · harian · bisa tertunda</span><span class="code">WEI</span></div><div class="pb flush"><table id="w-tab"></table></div></div>
+</section>
+
+<!-- ===================== RISET ===================== -->
+<section class="page" id="TOP">
+  <div class="pn"><div class="ph"><h3>Berita</h3><span class="code">TOP</span></div>
+    <div class="tb"><input id="n-q" class="w" placeholder="cari: gold, fed, bitcoin"><span class="seg" id="n-src"></span><button class="pri" id="n-go">GO</button></div>
+    <div class="pb"><div id="n-out" class="news"></div></div></div>
+</section>
+<section class="page" id="ECO">
+  <div class="pn"><div class="ph"><h3>Kalender ekonomi minggu ini</h3><span class="sub">waktu lokal komputer</span><span class="code">ECO</span></div>
+    <div class="tb"><label>Dampak <select id="k-imp"><option value="">semua</option><option selected>High</option><option>Medium</option><option>Low</option></select></label>
+      <label>Mata uang <select id="k-cty"><option value="">semua</option><option>USD</option><option>EUR</option><option>GBP</option><option>JPY</option><option>CNY</option><option>AUD</option><option>CAD</option><option>CHF</option><option>NZD</option></select></label></div>
+    <div class="pb flush"><table id="k-tab"></table></div></div>
+</section>
+<section class="page" id="ECST">
+  <div class="grid g23">
+    <div class="pn"><div class="ph"><h3>Indikator makro AS</h3><span class="sub">FRED</span><span class="code">ECST</span></div><div class="pb flush"><table id="x-tab"></table></div></div>
+    <div class="pn"><div class="ph"><h3 id="x-title">—</h3><span class="sub">klik baris di kiri</span></div><div class="pb flush"><div id="x-chart" class="chart mid" style="height:440px"></div></div></div>
+  </div>
+</section>
+<section class="page" id="EQ">
+  <div class="pn"><div class="ph"><h3>Riset saham</h3><span class="sub">IDX pakai akhiran .JK — BBCA.JK, TLKM.JK · AS: AAPL, NVDA</span><span class="code">EQ</span></div>
+    <div class="tb"><input id="e-t" class="w" value="BBCA.JK" style="text-transform:uppercase"><button class="pri" id="e-go">GO</button></div></div>
   <div id="e-out"></div>
 </section>
 
-<section id="paper" class="tab">
-  <div class="panel form inline">
-    <h2>Akun simulasi <small>tidak ada order ke broker</small></h2>
-    <input id="p-sym" value="XAUUSD" size="9" list="symlist">
-    <input id="p-lot" type="number" value="0.01" step="0.01" class="n2"> lot
-    SL <input id="p-sl" type="number" step="any" class="n2"> TP <input id="p-tp" type="number" step="any" class="n2">
-    <button id="p-buy" class="buy">BUY</button> <button id="p-sell" class="sell">SELL</button>
-    <button id="p-reset" class="ghost">Reset akun</button>
+<!-- ===================== QUANT ===================== -->
+<section class="page" id="BT">
+  <div class="pn"><div class="ph"><h3>Backtest</h3><span class="sub">biaya spread historis + swap · return per 1× notional</span><span class="code">BT</span></div>
+    <div class="tb">
+      <input id="b-sym" class="sym" value="BTCUSD" list="symlist">
+      <select id="b-tf"><option>M15</option><option>H1</option><option selected>H4</option><option>D1</option></select>
+      <select id="b-strat"></select><span id="b-params"></span>
+      <label>mulai <input id="b-start" type="date" value="2018-03-01"></label>
+      <label>bar <input id="b-bars" type="number" value="30000"></label>
+      <label>biaya % <input id="b-cost" placeholder="auto" style="width:60px"></label>
+      <label>slip % <input id="b-slip" value="0" style="width:50px"></label>
+      <label><input type="checkbox" id="b-swap" checked>swap</label>
+      <button class="pri" id="b-go">GO</button>
+    </div></div>
+  <div id="b-out"></div>
+</section>
+<section class="page" id="OPT">
+  <div class="pn"><div class="ph"><h3>Uji ketahanan parameter</h3><span class="sub">Sharpe setiap kombinasi EMA cepat × lambat</span><span class="code">OPT</span></div>
+    <div class="tb"><input id="o-sym" class="sym" value="BTCUSD" list="symlist"><select id="o-tf"><option>H1</option><option selected>H4</option><option>D1</option></select>
+      <label>filter tren <input id="o-trend" type="number" value="200"></label><label>mulai <input id="o-start" type="date" value="2018-03-01"></label>
+      <label>tampilkan <select id="o-metric"><option value="sharpe">Sharpe total</option><option value="is">Sharpe paruh 1</option><option value="oos">Sharpe paruh 2</option><option value="t">t-stat</option><option value="maxdd">Max DD</option></select></label>
+      <button class="pri" id="o-go">GO</button></div>
+    <div class="pb" id="o-out"><p class="dim">Edge yang nyata terlihat sebagai area hijau yang luas, bukan satu kotak terbaik. Satu kotak hijau di tengah merah = kemungkinan kebetulan (overfitting).</p></div></div>
+</section>
+<section class="page" id="SEAS">
+  <div class="pn"><div class="ph"><h3>Statistik jam &amp; hari</h3><span class="sub">data H1 · waktu UTC</span><span class="code">SEAS</span></div>
+    <div class="tb"><input id="z-sym" class="sym" value="XAUUSD" list="symlist"><label>mulai <input id="z-start" type="date" value="2018-01-01"></label><button class="pri" id="z-go">GO</button></div>
+    <div class="pb" id="z-out"></div></div>
+</section>
+<section class="page" id="RISK">
+  <div class="pn"><div class="ph"><h3>Analitik risiko portofolio</h3><span class="code">RISK</span></div>
+    <div class="tb"><label>Simbol <input id="a-syms" value="XAUUSD,BTCUSD,ETHUSD,EURUSD,US500,USOIL" style="width:360px"></label><label>hari <input id="a-days" type="number" value="365"></label><button class="pri" id="a-go">GO</button></div></div>
+  <div id="a-out"></div>
+</section>
+<section class="page" id="LOT">
+  <div class="grid g2">
+    <div class="pn"><div class="ph"><h3>Kalkulator lot berbasis risiko</h3><span class="code">LOT</span></div>
+      <div class="form">
+        <label>Simbol</label><input id="r-sym" class="sym" value="XAUUSD" list="symlist">
+        <label>Saldo (USD)</label><input id="r-bal" type="number" value="1000">
+        <label>Risiko per trade %</label><input id="r-pct" type="number" value="1" step="0.1">
+        <label>Entry</label><input id="r-entry" type="number" step="any">
+        <label>Stop loss</label><input id="r-sl" type="number" step="any">
+        <label>Take profit</label><input id="r-tp" type="number" step="any" placeholder="opsional">
+        <label>SL dari ATR</label><span><select id="r-atrtf"><option>H1</option><option selected>H4</option><option>D1</option></select> × <input id="r-atrm" type="number" value="2" step="0.5" style="width:50px"> <button id="r-atr">Isi SL</button></span>
+        <span></span><span><button id="r-px">Harga sekarang</button> <button class="pri" id="r-go">HITUNG</button></span>
+      </div></div>
+    <div class="pn"><div class="ph"><h3>Hasil</h3></div><div class="pb" id="r-out"><p class="dim">Isi formulir lalu tekan HITUNG.</p></div></div>
   </div>
+</section>
+
+<!-- ===================== WORKSPACE ===================== -->
+<section class="page" id="ALRT">
+  <div class="pn"><div class="ph"><h3>Alert</h3><span class="sub">dicek tiap 15 dtk selama terminal terbuka · notifikasi browser + bunyi</span><span class="code">ALRT</span></div>
+    <div class="tb"><input id="al-sym" class="sym" value="XAUUSD" list="symlist">
+      <select id="al-kind"><option value="above">harga naik ke atas</option><option value="below">harga turun ke bawah</option><option value="signal">sinyal EMA berubah</option></select>
+      <input id="al-lvl" type="number" step="any" placeholder="level" class="w"><select id="al-tf"><option>H1</option><option selected>H4</option><option>D1</option></select>
+      <input id="al-note" placeholder="catatan" class="w"><button class="pri" id="al-add">TAMBAH</button><button id="al-perm">Izinkan notifikasi</button></div>
+    <div class="pb flush"><table id="al-tab"></table></div></div>
+  <div class="pn"><div class="ph"><h3>Log alert sesi ini</h3></div><div class="pb" id="al-log"><p class="dim">Belum ada.</p></div></div>
+</section>
+<section class="page" id="ACCT">
+  <div class="note">Hanya membaca akun MT5 — terminal ini tidak punya fungsi untuk membuka, mengubah, atau menutup order.</div>
+  <div id="ac-out"></div>
+</section>
+<section class="page" id="PT">
+  <div class="pn"><div class="ph"><h3>Paper trading</h3><span class="sub">simulasi lokal · tidak ada order ke broker</span><span class="code">PT</span></div>
+    <div class="tb"><input id="p-sym" class="sym" value="XAUUSD" list="symlist"><label>lot <input id="p-lot" type="number" value="0.01" step="0.01"></label>
+      <label>SL <input id="p-sl" type="number" step="any" class="w"></label><label>TP <input id="p-tp" type="number" step="any" class="w"></label>
+      <button class="buy" id="p-buy">BUY</button><button class="sell" id="p-sell">SELL</button><button id="p-reset">Reset akun</button></div></div>
   <div id="p-out"></div>
 </section>
-
-<section id="journal" class="tab">
-  <div class="panel form inline">
-    <h2>Catat trade</h2>
-    <input id="j-date" type="date"> <input id="j-sym" value="XAUUSD" size="8" list="symlist">
-    <select id="j-side"><option>BUY</option><option>SELL</option></select>
-    lot <input id="j-lot" type="number" step="0.01" class="n">
-    entry <input id="j-entry" type="number" step="any" class="n2"> exit <input id="j-exit" type="number" step="any" class="n2">
-    P/L $ <input id="j-pnl" type="number" step="any" class="n2">
-    setup <input id="j-setup" size="10" placeholder="EMA H4"> <input id="j-notes" size="20" placeholder="catatan">
-    <button id="j-add">Simpan</button>
-  </div>
+<section class="page" id="JRNL">
+  <div class="pn"><div class="ph"><h3>Jurnal trading</h3><span class="code">JRNL</span></div>
+    <div class="tb"><input id="j-date" type="date"><input id="j-sym" class="sym" value="XAUUSD" list="symlist"><select id="j-side"><option>BUY</option><option>SELL</option></select>
+      <label>lot <input id="j-lot" type="number" step="0.01" style="width:60px"></label><label>entry <input id="j-entry" type="number" step="any" class="w"></label>
+      <label>exit <input id="j-exit" type="number" step="any" class="w"></label><label>P/L $ <input id="j-pnl" type="number" step="any" style="width:80px"></label>
+      <input id="j-setup" placeholder="setup" style="width:90px"><input id="j-notes" placeholder="catatan" style="width:160px">
+      <button class="pri" id="j-add">SIMPAN</button><button id="j-imp">Impor riwayat MT5</button></div></div>
   <div id="j-out"></div>
 </section>
-
+<section class="page" id="HELP">
+  <div class="pn"><div class="ph"><h3>Daftar perintah</h3><span class="code">HELP</span></div><div class="pb flush"><table class="help" id="h-tab"></table></div></div>
+</section>
 </main>
-</div>
+<div class="status" id="status"><b>QLT</b><span id="st-mt5">menyambung…</span><span id="st-upd"></span><span style="margin-left:auto">HANYA BACA · tanpa order</span></div>
+<div class="toast" id="toast"></div>
 <datalist id="symlist"></datalist>
 <script src="app.js"></script>
 </body>

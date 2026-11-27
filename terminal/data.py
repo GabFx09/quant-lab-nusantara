@@ -236,3 +236,52 @@ def global_markets():
                 out.append({"name": name, "ticker": t, "error": "tidak tersedia"})
         return out
     return cached("global", 120, load)
+
+
+# ------------------------------------------------------------------ movers & akun (hanya baca)
+def movers(limit=80):
+    """Perubahan harian semua simbol di Market Watch MT5 (atau watchlist bila MT5 tidak tersambung)."""
+    def load():
+        m = mt5()
+        syms = WATCHLIST
+        if m is not None:
+            with _lock:
+                allv = m.symbols_get() or []
+            syms = [s.name for s in allv if s.visible][:limit] or WATCHLIST
+        out = []
+        for s in syms:
+            try:
+                d = _mt5_rates(s, "D1", 25) if m is not None else rates(s, "D1", 25)[0]
+                if d is None or len(d) < 3:
+                    continue
+                c = d.close
+                out.append({"symbol": s, "last": float(c.iloc[-1]), "chg_pct": float((c.iloc[-1] / c.iloc[-2] - 1) * 100),
+                            "chg5_pct": float((c.iloc[-1] / c.iloc[-6] - 1) * 100) if len(c) > 5 else None,
+                            "range_pct": float((d.high.iloc[-1] - d.low.iloc[-1]) / c.iloc[-2] * 100),
+                            "vol20": float(c.pct_change().tail(20).std() * 100)})
+            except Exception:
+                continue
+        return out
+    return cached("movers", 60, load)
+
+
+def account(days=90):
+    """Posisi terbuka & riwayat deal dari akun MT5 — HANYA MEMBACA, tidak ada order."""
+    m = mt5()
+    if m is None:
+        return {"connected": False, "error": _mt5_err}
+    from datetime import datetime, timedelta
+    with _lock:
+        a = m.account_info()
+        pos = m.positions_get() or []
+        deals = m.history_deals_get(datetime.now() - timedelta(days=days), datetime.now() + timedelta(days=1)) or []
+    P = [{"ticket": p.ticket, "symbol": p.symbol, "side": "BUY" if p.type == 0 else "SELL", "lot": p.volume,
+          "open": p.price_open, "price": p.price_current, "sl": p.sl, "tp": p.tp, "swap": p.swap,
+          "profit": p.profit, "time": int(p.time)} for p in pos]
+    D = [{"ticket": d.ticket, "position": d.position_id, "symbol": d.symbol, "type": d.type, "entry": d.entry,
+          "lot": d.volume, "price": d.price, "profit": d.profit, "commission": d.commission, "swap": d.swap,
+          "fee": getattr(d, "fee", 0.0), "time": int(d.time), "comment": d.comment} for d in deals]
+    return {"connected": True, "login_type": "REAL" if a and a.trade_mode == 2 else "DEMO",
+            "balance": a.balance if a else None, "equity": a.equity if a else None, "margin": a.margin if a else None,
+            "free_margin": a.margin_free if a else None, "leverage": a.leverage if a else None,
+            "currency": a.currency if a else None, "positions": P, "deals": D}

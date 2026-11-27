@@ -138,3 +138,99 @@ def paper_state():
     return {"start": START_BALANCE, "balance": START_BALANCE + realized, "equity": START_BALANCE + realized + floating,
             "floating": floating, "positions": out, "history": hist[-200:],
             "stats": pnl_stats([h["pnl"] for h in hist])}
+
+
+# ------------------------------------------------------------------ impor jurnal dari riwayat MT5 (hanya baca)
+def journal_import_mt5(days=365):
+    from datetime import datetime, timezone
+    acc = data.account(days)
+    if not acc.get("connected"):
+        raise ValueError("MT5 tidak tersambung")
+    pos = {}
+    for d in acc["deals"]:
+        if d["type"] not in (0, 1) or not d["position"]:
+            continue                      # lewati deposit/penarikan/bonus
+        p = pos.setdefault(d["position"], {"in": None, "out": [], "cost": 0.0})
+        p["cost"] += (d["commission"] or 0) + (d["swap"] or 0) + (d["fee"] or 0)
+        if d["entry"] == 0:
+            p["in"] = d
+        else:
+            p["out"].append(d)
+    with conn() as c:
+        have = {r[0] for r in c.execute("SELECT notes FROM journal WHERE notes LIKE 'MT5 pos #%'")}
+    added = 0
+    for pid, p in pos.items():
+        tag = f"MT5 pos #{pid}"
+        if not p["in"] or not p["out"] or tag in have:
+            continue
+        o = p["out"]
+        lot = sum(x["lot"] for x in o)
+        exit_px = sum(x["price"] * x["lot"] for x in o) / lot if lot else None
+        pnl = sum(x["profit"] for x in o) + p["cost"]
+        journal_add({"date": datetime.fromtimestamp(o[-1]["time"], timezone.utc).strftime("%Y-%m-%d"),
+                     "symbol": p["in"]["symbol"], "side": "BUY" if p["in"]["type"] == 0 else "SELL",
+                     "lot": p["in"]["lot"], "entry": p["in"]["price"], "exit": exit_px, "pnl": round(pnl, 2),
+                     "setup": "MT5", "notes": tag})
+        added += 1
+    out = journal_list()
+    out["imported"] = added
+    return out
+
+
+# ------------------------------------------------------------------ alert harga & sinyal
+def _alerts_table(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, symbol TEXT, kind TEXT, level REAL,
+                 tf TEXT, note TEXT, created INTEGER, fired INTEGER, fired_px REAL, last_pos INTEGER)""")
+
+
+def alert_add(symbol, kind, level=None, tf="H4", note=""):
+    if kind not in ("above", "below", "signal"):
+        raise ValueError("Jenis alert tidak valid")
+    if kind != "signal" and level is None:
+        raise ValueError("Isi level harga")
+    with _lock, conn() as c:
+        _alerts_table(c)
+        c.execute("INSERT INTO alerts(symbol,kind,level,tf,note,created) VALUES(?,?,?,?,?,?)",
+                  (symbol, kind, level, tf, note[:120], int(time.time())))
+
+
+def alert_delete(i):
+    with _lock, conn() as c:
+        _alerts_table(c)
+        c.execute("DELETE FROM alerts WHERE id=?", (int(i),))
+
+
+def alerts_check():
+    from . import quant
+    fired = []
+    with _lock, conn() as c:
+        _alerts_table(c)
+        rows = [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY id")]
+        for a in rows:
+            if a["fired"]:
+                continue
+            try:
+                if a["kind"] == "signal":
+                    d, _ = data.rates(a["symbol"], a["tf"], 600)
+                    pos = int(quant.pos_ema_cross(d)[-1])
+                    a["current"] = pos
+                    if a["last_pos"] is None:
+                        c.execute("UPDATE alerts SET last_pos=? WHERE id=?", (pos, a["id"]))
+                    elif pos != a["last_pos"]:
+                        msg = {1: "LONG", -1: "SHORT", 0: "flat/exit"}[pos]
+                        c.execute("UPDATE alerts SET last_pos=? WHERE id=?", (pos, a["id"]))
+                        fired.append({"id": a["id"], "text": f"{a['symbol']} {a['tf']}: sinyal EMA berubah menjadi {msg}",
+                                      "time": int(time.time())})
+                else:
+                    q = data.quote(a["symbol"])
+                    px = q["bid"]
+                    a["current"] = px
+                    if (a["kind"] == "above" and px >= a["level"]) or (a["kind"] == "below" and px <= a["level"]):
+                        c.execute("UPDATE alerts SET fired=?, fired_px=? WHERE id=?", (int(time.time()), px, a["id"]))
+                        a["fired"], a["fired_px"] = int(time.time()), px
+                        word = "naik ke atas" if a["kind"] == "above" else "turun ke bawah"
+                        fired.append({"id": a["id"], "text": f"{a['symbol']} {word} {a['level']} (harga {px})",
+                                      "time": int(time.time())})
+            except Exception as e:
+                a["error"] = str(e)
+    return {"alerts": rows, "fired": fired}

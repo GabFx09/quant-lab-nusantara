@@ -73,7 +73,25 @@ def api_get(path, q):
         return store.journal_list()
     if path == "/api/paper":
         return store.paper_state()
+    if path == "/api/movers":
+        return data.movers()
+    if path == "/api/account":
+        return data.account(_num(q, "days", 30, int))
+    if path == "/api/alerts":
+        return store.alerts_check()
+    if path == "/api/optimize":
+        return quant.optimize(_sym(q), _tf(q, "H4"), _num(q, "bars", 20000, int), trend=_num(q, "trend", 200, int),
+                              start=_date(q))
+    if path == "/api/seasonality":
+        return quant.seasonality(_sym(q), _num(q, "bars", 80000, int), start=_date(q))
     raise KeyError(path)
+
+
+def _date(q):
+    v = q.get("start", [""])[0]
+    if v and not (len(v) == 10 and v[4] == "-" and v[7] == "-" and v.replace("-", "").isdigit()):
+        raise ValueError("Tanggal harus YYYY-MM-DD")
+    return v or None
 
 
 def api_post(path, b):
@@ -88,7 +106,7 @@ def api_post(path, b):
         return quant.backtest(_sym({"symbol": [b.get("symbol", "BTCUSD")]}), _tf({"tf": [b.get("tf", "H4")]}),
                               b["strategy"], params, int(min(b.get("bars", 20000), 100000)),
                               None if cost in (None, "") else float(cost), float(b.get("slip_pct") or 0),
-                              bool(b.get("use_swap", True)))
+                              bool(b.get("use_swap", True)), _date({"start": [b.get("start") or ""]}))
     if path == "/api/risk":
         return quant.risk_calc(_sym({"symbol": [b["symbol"]]}), float(b["balance"]), float(b["risk_pct"]),
                                float(b["entry"]), float(b["stop"]), float(b["target"]) if b.get("target") else None)
@@ -105,6 +123,16 @@ def api_post(path, b):
     if path == "/api/paper/close":
         store.paper_close(b["id"])
         return store.paper_state()
+    if path == "/api/journal/import":
+        return store.journal_import_mt5()
+    if path == "/api/alerts/add":
+        lvl = b.get("level")
+        store.alert_add(_sym({"symbol": [b["symbol"]]}), b.get("kind"), float(lvl) if lvl not in (None, "") else None,
+                        _tf({"tf": [b.get("tf", "H4")]}), str(b.get("note", "")))
+        return store.alerts_check()
+    if path == "/api/alerts/delete":
+        store.alert_delete(b["id"])
+        return store.alerts_check()
     if path == "/api/paper/reset":
         store.paper_reset()
         return store.paper_state()
