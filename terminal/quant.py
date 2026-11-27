@@ -416,3 +416,65 @@ def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, b
             "yearly": {int(k): f(v) for k, v in yearly.items()},
             "time": [int(t.timestamp()) for t in eq.index[::step]], "equity": [f(x) for x in eq.values[::step]],
             "dd": [f(x) for x in dd.values[::step]], "components": comp}
+
+
+# ------------------------------------------------------------------ peringkat semua pair x TF x strategi (job latar)
+RANK_PARAMS = {"ema_cross": {}, "sma_trend": {"n": 200}, "donchian": {"n": 20}, "momentum": {"n": 30},
+               "rsi_revert": {"n": 14, "lo": 30}, "hold": {}}
+RANK_BARS = {"M15": 100000, "H1": 100000, "H4": 30000, "D1": 5000}
+RANK = {"running": False, "done": 0, "total": 0, "rows": [], "current": "", "error": None, "started": None}
+
+
+def rank_run(symbols, tfs, start):
+    import gc
+    import threading
+    import time
+    if RANK["running"]:
+        raise ValueError("Peringkat sedang berjalan")
+    RANK.update(running=True, done=0, total=len(symbols) * len(tfs), rows=[], error=None, started=time.time(),
+                params={"symbols": symbols, "tfs": tfs, "start": start})
+
+    def job():
+        try:
+            for s in symbols:
+                for tf in tfs:
+                    RANK["current"] = f"{s} {tf}"
+                    try:
+                        d, src = _load(s, tf, RANK_BARS.get(tf, 30000), start)
+                        sp = data.spec(s)
+                        py = bars_per_year(d.index)
+                        half = len(d) // 2
+                        for k, prm in RANK_PARAMS.items():
+                            if k == "hold" and tf != "D1":
+                                continue
+                            pos = STRATEGIES[k][1](d, **prm)
+                            r = _net_returns(d, pos, tf, sp)[0]
+                            a, b, st = stats(r.iloc[:half], py), stats(r.iloc[half:], py), stats(r, py)
+                            RANK["rows"].append({"sym": s, "tf": tf, "strat": k, "name": STRATEGIES[k][0], "src": src,
+                                                 "from": str(d.index[0].date()), "to": str(d.index[-1].date()),
+                                                 "cagr": st.get("cagr"), "total": st.get("total"), "sharpe": st.get("sharpe"),
+                                                 "maxdd": st.get("maxdd"), "t": st.get("t"), "is": a.get("sharpe"), "oos": b.get("sharpe"),
+                                                 "trades": int((np.abs(np.diff(np.r_[0, pos])) > 0).sum() // 2),
+                                                 "exposure": f(np.mean(np.abs(pos)))})
+                        del d
+                    except Exception as e:
+                        RANK["rows"].append({"sym": s, "tf": tf, "strat": None, "error": str(e)})
+                    data._cache.clear()      # hemat memori
+                    gc.collect()
+                    RANK["done"] += 1
+        except Exception as e:
+            RANK["error"] = str(e)
+        finally:
+            RANK["running"] = False
+            RANK["current"] = ""
+    threading.Thread(target=job, daemon=True).start()
+    return rank_state()
+
+
+def rank_state():
+    from statistics import NormalDist
+    ok = [r for r in RANK["rows"] if r.get("strat")]
+    n = max(len(ok), 1)
+    thr = NormalDist().inv_cdf(1 - 0.05 / 2 / n)
+    return {k: RANK[k] for k in ("running", "done", "total", "current", "error", "started")} | {
+        "rows": RANK["rows"], "n_tests": len(ok), "t_bonf": f(thr), "params": RANK.get("params")}

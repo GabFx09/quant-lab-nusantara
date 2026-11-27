@@ -87,6 +87,8 @@ def api_get(path, q):
     if path == "/api/optimize":
         return quant.optimize(_sym(q), _tf(q, "H4"), _num(q, "bars", 20000, int), trend=_num(q, "trend", 200, int),
                               start=_date(q))
+    if path == "/api/rank":
+        return quant.rank_state()
     if path == "/api/perf":
         return perf.performance(_num(q, "days", 365, int))
     if path == "/api/cs":
@@ -132,6 +134,12 @@ def api_post(path, b):
     if path == "/api/paper/close":
         store.paper_close(b["id"])
         return store.paper_state()
+    if path == "/api/rank/start":
+        syms = [_sym({"symbol": [x]}) for x in (b.get("symbols") or [])][:40]
+        tfs = [_tf({"tf": [x]}) for x in (b.get("tfs") or ["H1", "H4", "D1"])]
+        if not syms:
+            raise ValueError("Isi simbol")
+        return quant.rank_run(syms, tfs, _date({"start": [b.get("start") or ""]}))
     if path == "/api/montecarlo":
         return perf.montecarlo(float(b["winrate"]) / 100, float(b["rr"]), float(b["risk_pct"]), int(b.get("n_trades", 200)),
                                int(b.get("n_sims", 5000)), float(b.get("start", 1000)), float(b.get("ruin_pct", 50)),
@@ -215,8 +223,18 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    srv = ThreadingHTTPServer((HOST, PORT), H)
-    url = f"http://{HOST}:{PORT}/"
+    port = PORT
+    if "--port" in sys.argv:
+        port = int(sys.argv[sys.argv.index("--port") + 1])
+    ThreadingHTTPServer.allow_reuse_address = False   # di Windows mencegah 2 server di port yang sama
+    try:
+        srv = ThreadingHTTPServer((HOST, port), H)
+    except OSError:
+        print(f"Port {port} sudah dipakai — terminal mungkin sudah berjalan. Buka http://{HOST}:{port}/")
+        if "--no-browser" not in sys.argv:
+            webbrowser.open(f"http://{HOST}:{port}/")
+        return
+    url = f"http://{HOST}:{port}/"
     print(f"Quant Lab Terminal berjalan di {url}  (Ctrl+C untuk berhenti)")
     st = data.mt5_status()
     print("MT5:", "tersambung (hanya baca data)" if st["connected"] else f"tidak tersambung — pakai Binance/Yahoo ({st['error']})")

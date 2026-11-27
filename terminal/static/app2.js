@@ -194,4 +194,54 @@ async function CS() {
   } catch (e) { fail($("cs-out"), e); }
 }
 
-Object.assign(LOAD, {PERF, MC, PORT, MULTI, CS: (a, f) => CS()});
+// ============================================================ RANK — peringkat strategi
+let RK, rkTimer;
+const RK_PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},
+  momentum: {n: 30}, rsi_revert: {n: 14, lo: 30}, hold: {}};
+async function rkStart() {
+  const tfs = [...document.querySelectorAll(".rk-tf:checked")].map(x => x.value);
+  try { RK = await api("rank/start", {symbols: $("rk-syms").value.split(",").map(x => x.trim()).filter(Boolean), tfs, start: $("rk-start").value}); rkDraw(); rkPoll(); }
+  catch (e) { toast(e.message); }
+}
+function rkPoll() {
+  clearInterval(rkTimer);
+  rkTimer = setInterval(async () => {
+    try { RK = await api("rank"); rkDraw(); if (!RK.running) clearInterval(rkTimer); } catch (e) {}
+  }, 3000);
+}
+function rkDraw() {
+  if (!RK) return;
+  const thr = RK.t_bonf, key = $("rk-sort").value;
+  const ok = RK.rows.filter(r => r.strat);
+  const robust = r => r.t >= thr && r.is > 0 && r.oos > 0;
+  const good = r => r.t >= 2 && r.is > 0 && r.oos > 0;
+  let rows = $("rk-robust").checked ? ok.filter(good) : ok;
+  rows = rows.slice().sort((a, b) => (b[key] ?? -1e9) - (a[key] ?? -1e9));
+  const errs = RK.rows.filter(r => r.error);
+  const prog = RK.total ? RK.done / RK.total : 0;
+  const best = ok.filter(good).sort((a, b) => b.cagr - a.cagr)[0];
+  $("rk-out").innerHTML = (RK.running ? `<div class="note">Menguji <b class="amb">${esc(RK.current)}</b> … ${RK.done}/${RK.total}
+      <div class="hbar"><div class="z"><i style="left:0;width:${prog * 100}%;background:#ffa500"></i></div><span style="width:50px;text-align:right">${num(prog * 100, 0)}%</span></div></div>` : "") +
+    kpis([["Uji selesai", RK.n_tests], ["Positif (CAGR > 0)", ok.filter(r => r.cagr > 0).length], ["Lolos t ≥ 2 + 2 paruh", ok.filter(good).length],
+      [`Lolos Bonferroni (t ≥ ${num(thr)})`, ok.filter(robust).length], ["Gagal data", errs.length]]) +
+    (best ? `<div class="note good">Return tertinggi yang <b>juga lolos uji</b> (t ≥ 2, positif di kedua paruh): <b class="amb">${esc(best.sym)} ${esc(best.tf)} — ${esc(best.name)}</b>, CAGR ${pct(best.cagr)}, Sharpe ${num(best.sharpe)}, max DD ${pct(best.maxdd)}.</div>` : "") +
+    `<div class="note">Ada ${RK.n_tests} kombinasi yang diuji, jadi beberapa akan terlihat bagus <b>hanya karena kebetulan</b>. Peringkat teratas menurut return belum tentu yang terbaik: perhatikan kolom t, paruh 2, dan Max DD. Baris <span class="up">hijau</span> = t ≥ 2 & kedua paruh positif; ★ = lolos ambang Bonferroni (t ≥ ${num(thr)}). Klik baris untuk backtest detail.</div>
+    <div class="scroll" style="max-height:640px"><table id="rk-tab"></table></div>` +
+    (errs.length ? `<p class="dim">Tidak ada data: ${errs.map(e => esc(e.sym + " " + e.tf)).join(", ")}</p>` : "");
+  tbl($("rk-tab"), [{h: "#", f: r => rows.indexOf(r) + 1}, {h: "Pair", f: r => `<span class="amb">${esc(r.sym)}</span>`, v: r => r.sym}, {h: "TF", f: r => esc(r.tf), v: r => r.tf},
+    {h: "Strategi", l: 1, f: r => esc(r.name) + (robust(r) ? ' <span class="amb">★</span>' : ""), v: r => r.strat},
+    {h: "CAGR", f: r => pct(r.cagr), v: r => r.cagr}, {h: "Total", f: r => pct(r.total, 0), v: r => r.total}, {h: "Sharpe", f: r => num(r.sharpe), v: r => r.sharpe},
+    {h: "Max DD", f: r => pct(r.maxdd, 0), v: r => r.maxdd}, {h: "t", f: r => `<span class="${r.t >= 2 ? "up" : ""}">${num(r.t)}</span>`, v: r => r.t},
+    {h: "Sharpe paruh 1", f: r => sgn(r.is), v: r => r.is}, {h: "Sharpe paruh 2", f: r => sgn(r.oos), v: r => r.oos},
+    {h: "Trade", f: r => r.trades, v: r => r.trades}, {h: "Exposure", f: r => num(r.exposure * 100, 0) + "%", v: r => r.exposure},
+    {h: "Periode", f: r => `<span class="dim">${esc(r.from.slice(0, 7))}→${esc(r.to.slice(0, 7))}</span>`}], rows,
+    {rowCls: r => good(r) ? "bg-up" : "", click: r => {
+      $("b-sym").value = r.sym; $("b-tf").value = r.tf; $("b-start").value = $("rk-start").value;
+      const go2 = () => { loaded.BT = true; $("b-strat").value = r.strat; btParams(); go("BT", {run: true}); };
+      if (!$("b-strat").options.length) btInit().then(go2); else go2();
+    }});
+}
+$("rk-go").onclick = rkStart; $("rk-sort").onchange = rkDraw; $("rk-robust").onchange = rkDraw;
+async function RANK(arg, first) { try { RK = await api("rank"); rkDraw(); if (RK.running) rkPoll(); } catch (e) {} }
+
+Object.assign(LOAD, {PERF, MC, PORT, MULTI, CS: (a, f) => CS(), RANK});

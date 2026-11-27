@@ -67,7 +67,7 @@ function toast(msg) {
 const PAGES = [
   ["LP", "Launchpad"], ["GP", "Grafik"], ["SCAN", "Scanner"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
   ["ECO", "Kalender"], ["ECST", "Makro"], ["EQ", "Saham"], ["BT", "Backtest"], ["OPT", "Ketahanan"], ["SEAS", "Jam & hari"],
-  ["RISK", "Risiko"], ["LOT", "Lot"], ["MC", "Monte Carlo"], ["PORT", "Portofolio"], ["MULTI", "4 grafik"], ["CS", "Kekuatan FX"],
+  ["RISK", "Risiko"], ["LOT", "Lot"], ["RANK", "Peringkat"], ["MC", "Monte Carlo"], ["PORT", "Portofolio"], ["MULTI", "4 grafik"], ["CS", "Kekuatan FX"],
   ["ALRT", "Alert"], ["ACCT", "Akun MT5"], ["PERF", "Analisis saya"], ["PT", "Paper"], ["JRNL", "Jurnal"], ["HELP", "Bantuan"]];
 const HELP = [
   ["XAUUSD", "Buka grafik simbol (sama dengan XAUUSD GP)"], ["XAUUSD GP H4", "Grafik dengan timeframe M5/M15/M30/H1/H4/D1"],
@@ -78,7 +78,7 @@ const HELP = [
   ["ECST", "Data makro AS (yield, CPI, Fed, M2…)"], ["EQ BBCA.JK", "Fundamental saham (IDX pakai .JK)"], ["RISK", "Volatilitas, VaR, korelasi, portofolio"],
   ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["PERF", "Analisis trading Anda: di mana untung/rugi (jam, simbol, lama posisi, perilaku)"],
   ["MC", "Monte Carlo: risiko bangkrut & drawdown dari winrate, R, risiko/trade"], ["PORT", "Backtest portofolio multi-simbol"],
-  ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
+  ["RANK", "Peringkat semua pair × timeframe × strategi"], ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
   ["Esc", "Kembali ke command line"], ["↑ / ↓", "Riwayat perintah"]];
 const loaded = {};
 let current = "LP";
