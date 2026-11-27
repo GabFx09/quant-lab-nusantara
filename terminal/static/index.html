@@ -42,7 +42,9 @@
         <label><input type="checkbox" id="g-ema" checked>EMA</label>
         <label><input type="checkbox" id="g-bb">Bollinger</label>
         <label><input type="checkbox" id="g-vwap">VWAP</label>
-        <label><input type="checkbox" id="g-sig" checked>Sinyal</label>
+        <label><input type="checkbox" id="g-sig" checked>Tanda</label>
+        <label>Sinyal <select id="g-sigk"><option value="ema_cross">EMA cross + EMA200</option><option value="sma_trend">Long di atas SMA 200</option>
+          <option value="donchian">Donchian 20</option><option value="momentum">Momentum 30</option></select></label>
         <label>Panel <select id="g-low"><option>RSI</option><option>MACD</option><option>ATR</option></select></label>
         <label>EMA <input type="number" id="g-f" value="9" style="width:44px"><input type="number" id="g-s" value="21" style="width:44px"><input type="number" id="g-t" value="200" style="width:52px"></label>
         <button class="pri" id="g-go">GO</button>
@@ -230,6 +232,30 @@
       <label><input type="checkbox" id="rk-robust">hanya yang lolos uji</label></div>
     <div class="pb" id="rk-out"><p class="dim">Tekan JALANKAN. Pengujian berjalan di latar belakang; halaman ini memperbarui hasilnya otomatis.</p></div></div>
 </section>
+<section class="page" id="DEEP">
+  <div class="tb" style="border:1px solid var(--line)">
+    <input id="dp-sym" class="sym" value="XAUUSD" list="symlist">
+    <label>Bar <select id="dp-tf"><option value="1">1m</option><option value="2">2m</option><option value="3">3m</option><option value="5" selected>5m</option><option value="15">15m</option><option value="30">30m</option><option value="60">1j</option></select></label>
+    <label>Data <select id="dp-h"><option value="1">1 jam</option><option value="2">2 jam</option><option value="4" selected>4 jam</option><option value="8">8 jam</option><option value="12">12 jam</option><option value="24">24 jam</option></select></label>
+    <label>Level <input id="dp-step" placeholder="auto" style="width:64px"></label>
+    <label>Tampilan <select id="dp-mode"><option value="bidask">Jual × Beli</option><option value="delta">Delta</option><option value="vol">Volume</option></select></label>
+    <label title="Sorot level beli/jual yang ≥ rasio ini dibanding level diagonal">Imbalance <select id="dp-imb"><option value="0">mati</option><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option></select></label>
+    <label><input type="checkbox" id="dp-prof" checked>Profil</label>
+    <label><input type="checkbox" id="dp-auto" checked>Live 5 dtk</label>
+    <button class="pri" id="dp-go">GO</button>
+    <span class="dim">scroll = zoom · seret = geser · klik dua kali = kembali ke terbaru</span>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr 300px;margin-top:6px">
+    <div class="pn"><div class="ph"><h3 id="dp-title">DeepChart</h3><span class="sub" id="dp-info"></span><span class="code">DEEP</span></div>
+      <div class="pb flush" style="position:relative"><canvas id="dp-cv" style="display:block;width:100%;height:640px;cursor:crosshair"></canvas>
+        <div id="dp-tip" style="position:absolute;display:none;pointer-events:none;background:#000;border:1px solid var(--amber);padding:4px 6px;font-size:11px;z-index:2"></div></div></div>
+    <div>
+      <div class="pn"><div class="ph"><h3>Order flow</h3><span class="sub">jendela data</span></div><div class="pb flush"><table id="dp-stats"></table></div></div>
+      <div class="pn"><div class="ph"><h3>Time &amp; sales</h3><span class="sub">tick terakhir</span></div><div class="pb flush" style="max-height:392px;overflow:auto"><table id="dp-tape"></table></div></div>
+    </div>
+  </div>
+  <div class="note" id="dp-note">Volume = jumlah tick; beli/jual = aturan tick (perkiraan). Exness tidak menyediakan volume nyata maupun order book, jadi heatmap likuiditas tidak tersedia.</div>
+</section>
 <section class="page" id="HELP">
   <div class="pn"><div class="ph"><h3>Daftar perintah</h3><span class="code">HELP</span></div><div class="pb flush"><table class="help" id="h-tab"></table></div></div>
 </section>
@@ -239,5 +265,6 @@
 <datalist id="symlist"></datalist>
 <script src="app.js"></script>
 <script src="app2.js"></script>
+<script src="app3.js"></script>
 </body>
 </html>

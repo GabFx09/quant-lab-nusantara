@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import data, feeds, perf, quant, store
+from . import data, deep, feeds, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 STATIC = Path(__file__).resolve().parent / "static"
@@ -54,8 +54,10 @@ def api_get(path, q):
     if path == "/api/global":
         return data.global_markets()
     if path == "/api/chart":
-        return quant.chart(_sym(q), _tf(q), _num(q, "n", 800, int), _num(q, "fast", 9, int),
-                           _num(q, "slow", 21, int), _num(q, "trend", 200, int))
+        sig = q.get("sig", ["ema_cross"])[0]
+        return quant.chart(_sym(q), _tf(q), min(_num(q, "n", 800, int), 5000), _num(q, "fast", 9, int),
+                           _num(q, "slow", 21, int), _num(q, "trend", 200, int),
+                           sig if sig in quant.CHART_SIGNALS else "ema_cross", min(_num(q, "sma", 200, int), 1000))
     if path == "/api/scan":
         return quant.scan(_syms(q, data.WATCHLIST))
     if path == "/api/spec":
@@ -87,6 +89,11 @@ def api_get(path, q):
     if path == "/api/optimize":
         return quant.optimize(_sym(q), _tf(q, "H4"), _num(q, "bars", 20000, int), trend=_num(q, "trend", 200, int),
                               start=_date(q))
+    if path == "/api/deep":
+        stp = q.get("step", [""])[0]
+        return data.cached(("deep", _sym(q), q.get("tf", ["5"])[0], q.get("hours", ["4"])[0], stp), 3,
+                           lambda: deep.deepchart(_sym(q), _num(q, "tf", 5, int), _num(q, "hours", 4, float),
+                                                  float(stp) if stp else None))
     if path == "/api/rank":
         return quant.rank_state()
     if path == "/api/perf":

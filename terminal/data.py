@@ -11,7 +11,7 @@ import pandas as pd
 import requests
 
 MT5_PATH = r"C:\Program Files\MetaTrader 5\terminal64.exe"
-TF_MIN = {"M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
+TF_MIN = {"M2": 2, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
 BINANCE = {"BTCUSD": "BTCUSDT", "ETHUSD": "ETHUSDT", "SOLUSD": "SOLUSDT", "XRPUSD": "XRPUSDT",
            "BNBUSD": "BNBUSDT", "DOGEUSD": "DOGEUSDT", "ADAUSD": "ADAUSDT"}
 YAHOO = {"BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD", "SOLUSD": "SOL-USD", "XRPUSD": "XRP-USD", "XAUUSD": "GC=F", "XAGUSD": "SI=F", "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X",
@@ -103,7 +103,7 @@ def _mt5_rates(symbol, tf, n):
     m = mt5()
     if m is None:
         return None
-    tfc = {"M5": m.TIMEFRAME_M5, "M15": m.TIMEFRAME_M15, "M30": m.TIMEFRAME_M30, "H1": m.TIMEFRAME_H1,
+    tfc = {"M2": m.TIMEFRAME_M2, "M5": m.TIMEFRAME_M5, "M15": m.TIMEFRAME_M15, "M30": m.TIMEFRAME_M30, "H1": m.TIMEFRAME_H1,
            "H4": m.TIMEFRAME_H4, "D1": m.TIMEFRAME_D1}[tf]
     with _lock:
         if not m.symbol_select(symbol, True):
@@ -124,7 +124,9 @@ def _binance_rates(symbol, tf, n):
     pair = BINANCE.get(symbol)
     if not pair or not _binance_ok:
         return None
-    iv = {"M5": "5m", "M15": "15m", "M30": "30m", "H1": "1h", "H4": "4h", "D1": "1d"}[tf]
+    iv = {"M2": None, "M5": "5m", "M15": "15m", "M30": "30m", "H1": "1h", "H4": "4h", "D1": "1d"}[tf]
+    if iv is None:
+        return None
     rows, end = [], None
     while len(rows) < n:
         p = {"symbol": pair, "interval": iv, "limit": min(1000, n - len(rows))}
@@ -152,8 +154,8 @@ def _binance_rates(symbol, tf, n):
 
 def _yahoo_rates(ticker, tf, n):
     import yfinance as yf
-    iv = {"M5": "5m", "M15": "15m", "M30": "30m", "H1": "60m", "H4": "60m", "D1": "1d"}[tf]
-    period = {"5m": "60d", "15m": "60d", "30m": "60d", "60m": "730d", "1d": "max"}[iv]
+    iv = {"M2": "2m", "M5": "5m", "M15": "15m", "M30": "30m", "H1": "60m", "H4": "60m", "D1": "1d"}[tf]
+    period = {"2m": "60d", "5m": "60d", "15m": "60d", "30m": "60d", "60m": "730d", "1d": "max"}[iv]
     with _ylock:
         d = yf.download(ticker, period=period, interval=iv, progress=False, auto_adjust=False)
     if d is None or d.empty:

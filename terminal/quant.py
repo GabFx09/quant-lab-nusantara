@@ -270,24 +270,41 @@ def seasonality(symbol, bars=80000, start=None):
 
 
 # ------------------------------------------------------------------ grafik & scanner
-def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200):
-    d, src = data.rates(symbol, tf, n + trend)
+CHART_SIGNALS = {"ema_cross": "EMA cross + filter EMA200", "sma_trend": "Long di atas SMA 200",
+                 "donchian": "Donchian 20 (long)", "momentum": "Momentum 30 (long)", "none": "Tanpa sinyal"}
+
+
+def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200, sig="ema_cross", sma_n=200):
+    look = max(trend, sma_n, 60)
+    d, src = data.rates(symbol, tf, n + look)
     fe, se, te = ema(d.close, fast), ema(d.close, slow), ema(d.close, trend)
+    sma = d.close.rolling(sma_n).mean()
     r = rsi(d.close)
-    pos = pos_ema_cross(d, fast, slow, trend)
+    if sig == "sma_trend":
+        pos = pos_sma_trend(d, n=sma_n)
+    elif sig == "donchian":
+        pos = pos_donchian(d, n=20)
+    elif sig == "momentum":
+        pos = pos_momentum(d, n=30)
+    elif sig == "none":
+        pos = np.zeros(len(d))
+    else:
+        sig = "ema_cross"
+        pos = pos_ema_cross(d, fast, slow, trend)
+    pos = np.nan_to_num(np.asarray(pos, dtype=float))
     d = d.tail(n)
     k = len(d)
-    fe, se, te, r, pos = fe.tail(k), se.tail(k), te.tail(k), r.tail(k), pos[-k:]
+    fe, se, te, sma, r, pos = fe.tail(k), se.tail(k), te.tail(k), sma.tail(k), r.tail(k), pos[-k:]
     ts = [int(t.timestamp()) for t in d.index]
     marks = []
     for i in range(1, k):
         if pos[i] != pos[i - 1]:
             marks.append({"time": ts[i], "pos": int(pos[i]), "prev": int(pos[i - 1])})
-    full, _ = data.rates(symbol, tf, n + trend)
+    full, _ = data.rates(symbol, tf, n + look)
     cl = full.close
     mid, sd = cl.rolling(20).mean(), cl.rolling(20).std()
     macd = ema(cl, 12) - ema(cl, 26)
-    sig = ema(macd, 9)
+    macd_sig = ema(macd, 9)
     a = atr(full)
     day = full.index.normalize()
     tp = (full.high + full.low + full.close) / 3
@@ -296,9 +313,10 @@ def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200):
 
     def T(x):
         return [[t, f(v)] for t, v in zip(ts, x.tail(k))]
-    return {"symbol": symbol, "tf": tf, "source": src,
+    return {"symbol": symbol, "tf": tf, "source": src, "signal": sig, "signal_name": CHART_SIGNALS[sig],
+            "sma": [[t, f(x)] for t, x in zip(ts, sma)], "sma_n": sma_n,
             "bb_up": T(mid + 2 * sd), "bb_mid": T(mid), "bb_dn": T(mid - 2 * sd), "vwap": T(vwap),
-            "macd": T(macd), "macd_sig": T(sig), "macd_hist": T(macd - sig), "atr": T(a),
+            "macd": T(macd), "macd_sig": T(macd_sig), "macd_hist": T(macd - macd_sig), "atr": T(a),
             "candles": [[t, f(o), f(h), f(l), f(c), f(v)] for t, o, h, l, c, v in
                         zip(ts, d.open, d.high, d.low, d.close, d.volume)],
             "ema_fast": [[t, f(x)] for t, x in zip(ts, fe)], "ema_slow": [[t, f(x)] for t, x in zip(ts, se)],

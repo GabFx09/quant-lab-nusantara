@@ -65,7 +65,7 @@ function toast(msg) {
 
 // ============================================================ halaman & perintah
 const PAGES = [
-  ["LP", "Launchpad"], ["GP", "Grafik"], ["SCAN", "Scanner"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
+  ["LP", "Launchpad"], ["GP", "Grafik"], ["DEEP", "DeepChart"], ["SCAN", "Scanner"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
   ["ECO", "Kalender"], ["ECST", "Makro"], ["EQ", "Saham"], ["BT", "Backtest"], ["OPT", "Ketahanan"], ["SEAS", "Jam & hari"],
   ["RISK", "Risiko"], ["LOT", "Lot"], ["RANK", "Peringkat"], ["MC", "Monte Carlo"], ["PORT", "Portofolio"], ["MULTI", "4 grafik"], ["CS", "Kekuatan FX"],
   ["ALRT", "Alert"], ["ACCT", "Akun MT5"], ["PERF", "Analisis saya"], ["PT", "Paper"], ["JRNL", "Jurnal"], ["HELP", "Bantuan"]];
@@ -78,7 +78,7 @@ const HELP = [
   ["ECST", "Data makro AS (yield, CPI, Fed, M2…)"], ["EQ BBCA.JK", "Fundamental saham (IDX pakai .JK)"], ["RISK", "Volatilitas, VaR, korelasi, portofolio"],
   ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["PERF", "Analisis trading Anda: di mana untung/rugi (jam, simbol, lama posisi, perilaku)"],
   ["MC", "Monte Carlo: risiko bangkrut & drawdown dari winrate, R, risiko/trade"], ["PORT", "Backtest portofolio multi-simbol"],
-  ["RANK", "Peringkat semua pair × timeframe × strategi"], ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
+  ["DEEP", "DeepChart: footprint jual×beli, delta, CVD, volume profile, time & sales"], ["RANK", "Peringkat semua pair × timeframe × strategi"], ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
   ["Esc", "Kembali ke command line"], ["↑ / ↓", "Riwayat perintah"]];
 const loaded = {};
 let current = "LP";
@@ -97,7 +97,7 @@ $("fkeys").innerHTML = PAGES.map(([c, l]) => `<a data-c="${c}"><b>${c}</b>${l}</
 document.querySelectorAll("#fkeys a").forEach(a => a.onclick = () => go(a.dataset.c));
 $("h-tab").innerHTML = `<tbody>${HELP.map(([a, b]) => `<tr><td>${esc(a)} &lt;GO&gt;</td><td class="l">${esc(b)}</td></tr>`).join("")}</tbody>`;
 
-const TFS = ["M5", "M15", "M30", "H1", "H4", "D1"];
+const TFS = ["M2", "M5", "M15", "M30", "H1", "H4", "D1"];
 const cmdHist = []; let cmdPos = 0;
 function runCmd(raw) {
   const t = raw.trim().toUpperCase().split(/\s+/).filter(Boolean);
@@ -114,6 +114,7 @@ function runCmd(raw) {
   const sym = t[0], code = codes.includes(t[1]) ? t[1] : "GP", tf = t.find(x => TFS.includes(x));
   const setv = (id, v) => { if ($(id)) $(id).value = v; };
   if (code === "GP") return go("GP", {sym, tf});
+  if (code === "DEEP") { setv("dp-sym", sym); return go("DEEP", {sym}); }
   if (code === "BT") { setv("b-sym", sym); if (tf) setv("b-tf", tf); return go("BT", {run: true}); }
   if (code === "OPT") { setv("o-sym", sym); if (tf) setv("o-tf", tf); return go("OPT", {run: true}); }
   if (code === "SEAS") { setv("z-sym", sym); return go("SEAS", {run: true}); }
@@ -255,13 +256,15 @@ let gTF = "H1";
 document.querySelectorAll("#g-tf button").forEach(b => b.onclick = () => { gTF = b.dataset.tf; segTF(); gp(true); });
 const segTF = () => document.querySelectorAll("#g-tf button").forEach(b => b.classList.toggle("on", b.dataset.tf === gTF));
 ["g-ema", "g-bb", "g-vwap", "g-sig", "g-low"].forEach(id => $(id).onchange = () => gpDraw());
+$("g-sigk").onchange = () => { try { localStorage.setItem("qlt-sig", $("g-sigk").value); } catch (e) {} gp(false, true); };
+try { const sv = localStorage.getItem("qlt-sig"); if (sv) $("g-sigk").value = sv; } catch (e) {}
 $("g-go").onclick = () => gp(true);
 $("g-sym").onkeydown = e => e.key === "Enter" && gp(true);
 function gpInit() {
   G.c = mkChart($("g-main"));
   G.cs = G.c.addCandlestickSeries({upColor: "#3ddc84", downColor: "#ff4d4d", borderVisible: false, wickUpColor: "#3ddc84", wickDownColor: "#ff4d4d"});
   const L = (color, w = 1, style = 0) => G.c.addLineSeries({color, lineWidth: w, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
-  G.e1 = L("#4fc3f7"); G.e2 = L("#ffa500"); G.e3 = L("#c77dff", 2);
+  G.e1 = L("#4fc3f7"); G.e2 = L("#ffa500"); G.e3 = L("#c77dff", 2); G.sma = L("#ffffff", 2, 0);
   G.bu = L("#5c6bc0", 1, 2); G.bm = L("#3949ab", 1, 1); G.bd = L("#5c6bc0", 1, 2); G.vw = L("#ffee58", 1);
   G.v = G.c.addHistogramSeries({priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false, priceLineVisible: false});
   G.c.priceScale("vol").applyOptions({scaleMargins: {top: .86, bottom: 0}});
@@ -281,6 +284,7 @@ function gpDraw(keep) {
   G.e1.setData(on("g-ema") ? ln(d.ema_fast) : []); G.e2.setData(on("g-ema") ? ln(d.ema_slow) : []); G.e3.setData(on("g-ema") ? ln(d.ema_trend) : []);
   G.bu.setData(on("g-bb") ? ln(d.bb_up) : []); G.bm.setData(on("g-bb") ? ln(d.bb_mid) : []); G.bd.setData(on("g-bb") ? ln(d.bb_dn) : []);
   G.vw.setData(on("g-vwap") && !["D1"].includes(d.tf) ? ln(d.vwap) : []);
+  G.sma.setData(d.signal === "sma_trend" ? ln(d.sma) : []);
   G.cs.setMarkers(on("g-sig") ? d.markers.map(m => m.pos > 0 ? {time: m.time, position: "belowBar", color: "#3ddc84", shape: "arrowUp", text: "L"}
     : m.pos < 0 ? {time: m.time, position: "aboveBar", color: "#ff4d4d", shape: "arrowDown", text: "S"}
     : {time: m.time, position: m.prev > 0 ? "aboveBar" : "belowBar", color: "#8a8a8a", shape: "circle", text: "x"}) : []);
@@ -298,7 +302,7 @@ async function gp(reset, keep) {
   if (!G.c) gpInit();
   const sym = $("g-sym").value.trim().toUpperCase();
   try {
-    const d = await api(`chart?symbol=${encodeURIComponent(sym)}&tf=${gTF}&n=1200&fast=${$("g-f").value}&slow=${$("g-s").value}&trend=${$("g-t").value}`);
+    const d = await api(`chart?symbol=${encodeURIComponent(sym)}&tf=${gTF}&n=1200&fast=${$("g-f").value}&slow=${$("g-s").value}&trend=${$("g-t").value}&sig=${$("g-sigk").value}`);
     G.d = d; gpDraw(keep && !reset);
     $("g-src").textContent = `${d.source} · UTC`;
     gpSide(sym, d);
@@ -314,13 +318,18 @@ async function gpSide(sym, d) {
     <tr><td class="amb">Hari ini</td><td>${w ? sgn(w.chg_pct, 2, "%") : "—"}</td></tr>
     <tr><td class="amb">Bar O/H/L/C</td><td>${px(last[1])} ${px(last[2])}<br>${px(last[3])} ${px(last[4])}</td></tr></tbody>`;
   const lastSig = d.markers.at(-1);
-  $("g-strat").innerHTML = `<tbody><tr><td class="amb">Posisi sekarang</td><td>${posTag(d.position)}</td></tr>
+  $("g-strat").innerHTML = `<tbody><tr><td class="amb">Sinyal</td><td class="wh">${esc(d.signal_name)}</td></tr>
+    <tr><td class="amb">Posisi sekarang</td><td>${posTag(d.position)}</td></tr>
     <tr><td class="amb">Sinyal terakhir</td><td>${lastSig ? dt(lastSig.time) : "—"}</td></tr>
     <tr><td class="amb">RSI 14</td><td>${num(rsi, 1)}</td></tr><tr><td class="amb">ATR 14</td><td>${num(atr, dig(last[4]))}</td></tr>
     <tr><td class="amb">SL 2×ATR</td><td>${num(atr * 2, dig(last[4]))}</td></tr>
     <tr><td colspan="2"><button id="g-tolot">Hitung lot</button> <button id="g-tobt">Backtest</button> <button id="g-toal">Alert</button></td></tr></tbody>`;
   $("g-tolot").onclick = () => { $("r-sym").value = sym; $("r-entry").value = w ? w.ask : last[4]; $("r-sl").value = ((w ? w.ask : last[4]) - 2 * atr).toFixed(dig(last[4])); go("LOT"); };
-  $("g-tobt").onclick = () => { $("b-sym").value = sym; $("b-tf").value = ["H1", "H4", "D1", "M15"].includes(gTF) ? gTF : "H4"; go("BT", {run: true}); };
+  $("g-tobt").onclick = () => {
+    $("b-sym").value = sym; $("b-tf").value = ["H1", "H4", "D1", "M15"].includes(gTF) ? gTF : "H4";
+    const goBT = () => { loaded.BT = true; $("b-strat").value = d.signal === "none" ? "ema_cross" : d.signal; btParams(); go("BT", {run: true}); };
+    if (!$("b-strat").options.length) btInit().then(goBT); else goBT();
+  };
   $("g-toal").onclick = () => { $("al-sym").value = sym; go("ALRT"); };
   api("spec?symbol=" + encodeURIComponent(sym)).then(s => $("g-spec").innerHTML = `<tbody>
     <tr><td class="amb">Sumber</td><td>${esc(s.source)}</td></tr><tr><td class="amb">Kontrak</td><td>${num(s.contract, 0)}</td></tr>
