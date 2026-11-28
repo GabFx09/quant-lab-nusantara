@@ -157,4 +157,4 @@ Angka setelah koreksi:
 
 Forward test (tab FWD, `terminal/forward.py`): setelan dibekukan, sinyal sejak 29 Nov 2026 UTC. Perkiraan trade agar rata-rata backtest terbedakan dari nol (t = 2): XAU ~250 trade (~5 tahun), ETH ~450 trade (~4,5 tahun). 2-3 bulan hanya cukup untuk melihat kejanggalan besar.
 
-Belum diperbaiki: tab BT/RANK/OPT masih memakai riwayat bercampur bar harian bila rentangnya mencapai periode itu.
+Sudah diperbaiki: `quant.trim_sparse` (dipakai BT, RANK, OPT, SEAS, PORT) membuang awal riwayat intraday yang berisi bar harian.

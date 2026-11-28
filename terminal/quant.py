@@ -197,8 +197,23 @@ def _net_returns(d, pos, tf, sp, cost_pct=None, slip_pct=0.0, use_swap=True):
     return pd.Series(p * ret - cost + swap, index=d.index), sp_pct, swap, cost_src, p
 
 
+def trim_sparse(d, tf):
+    """Buang awal riwayat intraday yang sebenarnya bar harian (mis. 'H1' XAUUSD 2014-2017 di MT5 = 1 bar/hari).
+    Acuan = median bar per hari pada 60 hari terakhir; potong sampai hari terakhir yang median 10 harinya <= separuh acuan."""
+    if tf == "D1" or len(d) < 300:
+        return d
+    n = d.groupby(d.index.normalize()).size()
+    ref = n.tail(60).median()
+    if ref < 2:
+        return d
+    med = n.rolling(10, min_periods=5).median()
+    bad = med.index[med <= 0.5 * ref]
+    return d[d.index >= bad[-1] + pd.Timedelta(days=1)] if len(bad) else d
+
+
 def _load(symbol, tf, bars, start=None):
     d, src = data.rates(symbol, tf, bars)
+    d = trim_sparse(d, tf)
     if start:
         d = d[d.index >= pd.Timestamp(start)]
     if len(d) < 300:
