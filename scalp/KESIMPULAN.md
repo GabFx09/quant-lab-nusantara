@@ -113,3 +113,48 @@ Total sekitar 180 kombinasi, jadi ambang Bonferroni t ≈ 3,6. Tidak ada yang lo
 | ETHUSD H4 | tanpa jangan kejar, setiap cross atau gagal 2x | ~0,7 (t ~2,1) | 1,1 / ~0,1 | Paruh 2 ≈ 0 |
 | US30 / USTEC H1 | gagal 2–4x | 0,4–0,5 (t ~1,2) | positif | Lemah, bisa kebetulan |
 | US500, JP225, XAGUSD, UK100 | tidak ada | ≤ 0,2 atau negatif | | Jumlah gagal berapa pun tidak menolong |
+
+## Update 29 Nov: jam sinyal EMA cross (`ema_cross_hours.py`, H1, jam server Exness = UTC; WIB = UTC+7)
+
+- 8 kasus × 24 jam = 192 uji, jadi ambang Bonferroni t ≈ 3,7. **Tidak ada jam yang hasilnya lebih baik secara signifikan.**
+- Jam terburuk ETH (03 UTC t −3,45 untuk cross biasa, 06 UTC t −3,90 untuk smart) berbeda antar varian. Kemungkinan besar kebetulan.
+- Pola yang paling masuk akal, tapi masih lemah:
+  - Indeks: cross saat overlap London+NY 12–16 UTC (19–23 WIB) lebih baik daripada sore NY 16–21 UTC.
+    - USTEC 12–16: PF 1,36, win 42%.
+    - US500 16–21: PF 0,55, t −2,3, negatif di kedua paruh.
+  - XAUUSD smart 12–16 UTC: PF 2,26, positif di kedua paruh, tapi t hanya 1,3 (n = 93).
+  - Jam 22–24 UTC sering tampak bagus, tapi n kecil dan spread melebar saat rollover. Jangan dipakai.
+
+### Forward test (walk-forward) filter sesi (`ema_hours_walkforward.py`)
+
+Cara uji: tiap tahun, sesi dipilih hanya dari trade tahun-tahun sebelumnya, lalu diterapkan ke tahun itu.
+
+- **XAUUSD, ETHUSD, BTCUSD:** filter sesi umumnya menurunkan total return dibanding mengambil semua trade.
+  - XAUUSD cross: +61% menjadi +17% s.d. +32%.
+  - ETH smart: +99% menjadi −32% s.d. +99%.
+  - Tidak dipakai.
+- **XAUUSD smart:** "buang sesi terburuk" menaikkan PF dari 2,10 ke 2,81, tapi total sama (+33% → +34%). Hanya 3 tahun uji; tidak ada manfaat nyata.
+- **Indeks:** filter sesi memperkecil rugi secara konsisten, tapi strateginya sendiri tetap impas atau rugi.
+  - US500 "sesi rata-rata > 0": lebih baik di 5/5 tahun, PF 0,83 → 1,08.
+  - US30 "buang sesi terburuk": lebih baik di 5/5 tahun, tapi masih rugi.
+- **USTEC "hanya 12–16 UTC":** PF 1,54, lebih baik di 4/5 tahun. Tapi sesi ini dipilih dari seluruh data (bukan pilihan bergulir), jadi bukan uji bersih. Perlu forward test live.
+
+## KOREKSI 29 Nov (menggantikan angka "28 Nov: pair lain", grid gagal, jam, dan walk-forward di atas)
+
+Kesalahan yang ditemukan saat audit:
+1. H1/H4 lama di MT5 berisi bar HARIAN (XAU/XAG sampai awal 2017; awal riwayat indeks dan BTC H4). Sekarang dipotong lewat `clean_start.py`.
+2. `ema_cross_hours.py` ikut menghitung bar pertama trade berikutnya saat posisi berbalik arah. Sudah diperbaiki.
+3. Label "lolos riset/TERUJI" berlebihan: XAUUSD H1 dan ETHUSD H1 dipilih dari ~180 kombinasi dan TIDAK lolos t ~3,6. Diganti "KANDIDAT".
+
+Angka setelah koreksi:
+- XAUUSD H1 (<1 ATR, 2x gagal): Sharpe 0,85, t 2,67, paruh 0,43/1,17, 455 trade. Jumlah gagal 0-4x: 0,77-0,88.
+- ETHUSD H1 (tanpa filter jarak, 3x): Sharpe 0,96, t 2,50, paruh 1,07/0,82.
+- BTCUSD H4 (tanpa filter jarak, 2x): Sharpe 0,90, t 2,65, tapi paruh 1,31/0,20. Long-only cross: Sharpe 0,88, t 2,59.
+- Pair lain tetap lemah atau rugi.
+- Jam: tidak ada jam yang signifikan lebih BAIK. Jam 06 UTC (13 WIB) buruk di ETH smart (t -3,90), BTC (-3,28), US30 (-3,42); hanya ETH smart melewati ambang 3,7. n kecil (24-45) dan t pada sampel kecil menceng, jadi ini hipotesis, bukan bukti. Pernyataan "kemungkinan besar kebetulan" sebelumnya terlalu yakin.
+- Walk-forward: ETH smart "buang sesi terburuk" +104% -> +110%, lebih baik 2/3 tahun (bukan 0/3); US30 +3 poin, 4/5 tahun (bukan 5/5), tetap rugi. Tahun uji: XAU cross 2020-26, varian smart hanya 2024-26, lainnya 2022-26.
+- Aturan sesi tetap ("tanpa London", "hanya 12-16 UTC") dipilih dari seluruh data: bukan uji bersih di pair mana pun.
+
+Forward test (tab FWD, `terminal/forward.py`): setelan dibekukan, sinyal sejak 29 Nov 2026 UTC. Perkiraan trade agar rata-rata backtest terbedakan dari nol (t = 2): XAU ~250 trade (~5 tahun), ETH ~450 trade (~4,5 tahun). 2-3 bulan hanya cukup untuk melihat kejanggalan besar.
+
+Belum diperbaiki: tab BT/RANK/OPT masih memakai riwayat bercampur bar harian bila rentangnya mencapai periode itu.

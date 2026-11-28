@@ -1,7 +1,9 @@
 import sys, time, warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, r"C:\users\gabri\file-quantitative-trade")
+sys.path.insert(0, r"C:\users\gabri\file-quantitative-trade\scalp")
 from terminal import quant
+from clean_start import clean_start
 SYMS = ["XAUUSD","BTCUSD","ETHUSD","XAGUSD","UK100","JP225","US500","USTEC","US30"]
 VARS = [("ema_cross", {}, "EMA 9/21+200"),
         ("ema_smart", {"fails":0}, "+jangan kejar"),
@@ -14,7 +16,7 @@ for tf in ["H1","H4"]:
     for s in SYMS:
         for k,p,lab in VARS:
             try:
-                r = quant.backtest(s, tf, k, p, bars=60000)
+                r = quant.backtest(s, tf, k, p, bars=60000, start=clean_start(s, tf))
             except Exception as e:
                 print(f"{s:7s} {lab:16s} ERR {e}"); break
             a,h1,h2 = r["all"], r["first_half"], r["second_half"]

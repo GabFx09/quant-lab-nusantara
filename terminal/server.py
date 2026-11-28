@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import data, deep, feeds, perf, quant, store
+from . import data, deep, feeds, forward, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 STATIC = Path(__file__).resolve().parent / "static"
@@ -80,6 +80,8 @@ def api_get(path, q):
     if path == "/api/scan":
         tfs = [t for t in q.get("tfs", ["H1,H4,D1"])[0].upper().split(",") if t in data.TF_MIN][:4] or ["H1", "H4", "D1"]
         return quant.scan(_syms(q, data.WATCHLIST, cap=150), tfs)
+    if path == "/api/forward":
+        return forward.run()
     if path == "/api/spec":
         return data.spec(_sym(q))
     if path == "/api/strategies":

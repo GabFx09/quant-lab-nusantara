@@ -172,3 +172,29 @@ function DEEP(arg) {
   DP.timer = setInterval(() => { if (current === "DEEP" && $("dp-auto").checked && !DP.drag) dpLoad(true); }, 5000);
 }
 LOAD.DEEP = DEEP;
+
+// ============================================================ FWD — forward test EMA smart (tanpa order)
+async function FWD() {
+  busy($("fw-sum")); $("fw-tab").innerHTML = "";
+  try {
+    const d = await api("forward"), pc = v => v == null ? "—" : sgn(v * 100, 2, "%");
+    const wr = s => s && s.n ? num(s.winrate * 100, 1) + "%" : "—", pf = s => s && s.pf != null ? num(s.pf, 2) : "—";
+    $("fw-sub").textContent = `tanpa order · sinyal sejak ${d.cutoff} (UTC)`;
+    tbl($("fw-sum"), [{h: "Simbol", f: r => `<span class="amb">${esc(r.symbol)} ${esc(r.tf)}</span>`, v: r => r.symbol},
+      {h: "Setelan", f: r => r.error ? `<span class="err">${esc(r.error)}</span>` : `${r.fails}x gagal · ${r.max_atr == null ? "tanpa filter jarak" : "&lt;" + r.max_atr + " ATR"}`},
+      {h: "Trade forward", f: r => r.fwd ? r.fwd.n : "—", v: r => r.fwd?.n}, {h: "Win fwd", f: r => wr(r.fwd)}, {h: "PF fwd", f: r => pf(r.fwd)},
+      {h: "Rata2 fwd", f: r => pc(r.fwd?.avg)}, {h: "Total fwd", f: r => pc(r.fwd?.total)},
+      {h: "Trade backtest", f: r => r.base ? r.base.n : "—"}, {h: "Win bt", f: r => wr(r.base)}, {h: "PF bt", f: r => pf(r.base)}, {h: "Rata2 bt", f: r => pc(r.base?.avg)},
+      {h: "Trade/bln bt", f: r => r.per_month == null ? "—" : num(r.per_month, 1)},
+      {h: "Z", f: r => r.z == null ? "—" : num(r.z, 2) + (r.fwd.n < 20 ? ' <span class="dim">(sampel kecil)</span>' : "")},
+      {h: "Bar terakhir", f: r => esc(r.last_bar || "—")}], d.rows);
+    const rows = d.rows.flatMap(r => (r.trades || []).map(t => ({...t, symbol: r.symbol})));
+    tbl($("fw-tab"), [{h: "Simbol", f: t => `<span class="amb">${esc(t.symbol)}</span>`, v: t => t.symbol}, {h: "Bar sinyal (UTC)", f: t => esc(t.signal), v: t => t.signal},
+      {h: "Arah", f: t => t.side > 0 ? '<span class="up">BUY</span>' : '<span class="dn">SELL</span>', v: t => t.side}, {h: "Masuk", f: t => px(t.entry)},
+      {h: "Keluar", f: t => t.open ? `<span class="dim">berjalan · ${px(t.exit)}</span>` : px(t.exit)}, {h: "Waktu keluar", f: t => esc(t.exit_time || "—")},
+      {h: "Bar", f: t => t.bars, v: t => t.bars}, {h: "Hasil bersih", f: t => pc(t.ret), v: t => t.ret}], rows);
+    $("fw-info").textContent = rows.length ? `${rows.length} trade` : "belum ada sinyal sejak tanggal mulai";
+  } catch (e) { fail($("fw-sum"), e); }
+}
+$("fw-go").onclick = FWD;
+LOAD.FWD = FWD;

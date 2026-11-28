@@ -65,7 +65,7 @@ function toast(msg) {
 
 // ============================================================ halaman & perintah
 const PAGES = [
-  ["LP", "Launchpad"], ["GP", "Grafik"], ["DEEP", "DeepChart"], ["SCAN", "Scanner"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
+  ["LP", "Launchpad"], ["GP", "Grafik"], ["DEEP", "DeepChart"], ["SCAN", "Scanner"], ["FWD", "Forward test"], ["MOV", "Movers"], ["WEI", "Pasar dunia"], ["TOP", "Berita"],
   ["ECO", "Kalender"], ["ECST", "Makro"], ["EQ", "Saham"], ["BT", "Backtest"], ["OPT", "Ketahanan"], ["SEAS", "Jam & hari"],
   ["RISK", "Risiko"], ["LOT", "Lot"], ["RANK", "Peringkat"], ["MC", "Monte Carlo"], ["PORT", "Portofolio"], ["MULTI", "4 grafik"], ["CS", "Kekuatan FX"],
   ["ALRT", "Alert"], ["ACCT", "Akun MT5"], ["PERF", "Analisis saya"], ["PT", "Paper"], ["JRNL", "Jurnal"], ["HELP", "Bantuan"]];
@@ -73,7 +73,7 @@ const HELP = [
   ["XAUUSD", "Buka grafik simbol (sama dengan XAUUSD GP)"], ["XAUUSD GP H4", "Grafik dengan timeframe M5/M15/M30/H1/H4/D1"],
   ["BTCUSD BT", "Backtest simbol"], ["BTCUSD OPT", "Uji ketahanan parameter EMA (heatmap)"], ["XAUUSD SEAS", "Statistik per jam & hari"],
   ["XAUUSD LOT", "Kalkulator lot untuk simbol"], ["XAUUSD ALRT", "Buat alert untuk simbol"], ["XAUUSD PT", "Paper trading simbol"],
-  ["LP", "Launchpad: monitor, grafik, indeks, sinyal, berita, kalender"], ["SCAN", "Scanner sinyal semua simbol"], ["MOV", "Peta naik/turun semua simbol MT5"],
+  ["LP", "Launchpad: monitor, grafik, indeks, sinyal, berita, kalender"], ["SCAN", "Scanner sinyal semua simbol"], ["FWD", "Forward test EMA smart sejak 29 Nov 2026 (tanpa order)"], ["MOV", "Peta naik/turun semua simbol MT5"],
   ["WEI", "Indeks & aset dunia"], ["TOP [kata]", "Berita, opsional dengan kata kunci — mis. TOP GOLD"], ["ECO", "Kalender ekonomi minggu ini"],
   ["ECST", "Data makro AS (yield, CPI, Fed, M2…)"], ["EQ BBCA.JK", "Fundamental saham (IDX pakai .JK)"], ["RISK", "Volatilitas, VaR, korelasi, portofolio"],
   ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["PERF", "Analisis trading Anda: di mana untung/rugi (jam, simbol, lama posisi, perilaku)"],
@@ -411,9 +411,9 @@ function scanDraw() {
     {h: "Entry berikutnya", f: r => r.next_side == null ? "—" :
       `${r.ready_entry ? '<span class="tag L">SIAP ENTRY</span> ' : ""}${r.next_side > 0 ? '<span class="up">BUY</span>' : '<span class="dn">SELL</span>'} saat cross ${r.next_side > 0 ? "naik" : "turun"}<br>` +
       `${ck(r.chk_fail, r.set_fails + "x gagal")} ${ck(r.chk_trend, "EMA200")} ${r.chk_dist == null ? '<span class="dim">tanpa filter jarak</span>' : ck(r.chk_dist, "&lt;" + r.set_max_atr + " ATR")}` +
-      (!r.validated && r.ready_raw ? '<br><span class="dim">syarat terpenuhi, tapi pair/TF ini belum lolos riset</span>' : ""),
+      (!r.validated && r.ready_raw ? '<br><span class="dim">syarat terpenuhi, tapi pair/TF ini bukan kandidat riset</span>' : ""),
       v: r => (r.ready_entry ? 10 : 0) + r.chk_fail + r.chk_trend + (r.chk_dist !== false)},
-    {h: "Setelan", f: r => r.error ? "" : r.validated ? `<span class="tag L">TERUJI</span> <span class="dim">${esc(r.set_note)}</span>` : `<span class="dim">${esc(r.set_note)}</span>`, v: r => r.validated},
+    {h: "Setelan", f: r => r.error ? "" : r.validated ? `<span class="tag L">KANDIDAT</span> <span class="dim">${esc(r.set_note)}</span>` : `<span class="dim">${esc(r.set_note)}</span>`, v: r => r.validated},
     {h: "EMA200", f: r => r.error ? "" : r.above_200 ? '<span class="up">atas</span>' : '<span class="dn">bawah</span>', v: r => r.above_200},
     {h: "Jarak EMA21", f: r => r.dist_atr == null ? "—" : `<span class="${r.dist_atr < 1 ? "up" : "dn"}">${num(r.dist_atr, 2)} ATR</span>`, v: r => r.dist_atr},
     {h: "Posisi EMA smart", f: r => r.error ? "" : posTag(r.smart_pos), v: r => r.smart_pos},

@@ -394,13 +394,13 @@ def fail_state(d, fast=9, slow=21):
             "next_streak": streak + 1 if flt < 0 else 0, "last5": [bool(x) for x in hist[-5:]]}
 
 
-# Setelan EMA smart per pair yang lolos riset (scalp/ema_fails_grid.py, 28 Nov 2026):
-# positif di kedua paruh data & stabil di beberapa jumlah gagal. Pair lain: SIAP ENTRY tidak diberikan.
+# Kandidat EMA smart per pair (scalp/ema_fails_grid.py, 28 Nov 2026): dipilih dari ~180 kombinasi,
+# TIDAK lolos ambang uji banyak-percobaan (t ~3,6); masih harus dibuktikan di forward test (tab FWD). Pair lain: SIAP ENTRY tidak diberikan.
 SMART_SETUPS = {
-    ("XAUUSD", "H1"): {"fails": 2, "max_atr": 1.0, "note": "jangan kejar + 2x gagal · Sharpe 0,72 t 2,57"},
-    ("ETHUSD", "H1"): {"fails": 3, "max_atr": None, "note": "tanpa jangan kejar + 3x gagal · Sharpe 1,01 t 2,65"},
+    ("XAUUSD", "H1"): {"fails": 2, "max_atr": 1.0, "note": "jangan kejar + 2x gagal · Sharpe 0,85 t 2,67"},
+    ("ETHUSD", "H1"): {"fails": 3, "max_atr": None, "note": "tanpa jangan kejar + 3x gagal · Sharpe 0,96 t 2,50"},
 }
-SMART_DEFAULT = {"fails": 2, "max_atr": 1.0, "note": "belum teruji — hanya informasi"}
+SMART_DEFAULT = {"fails": 2, "max_atr": 1.0, "note": "bukan kandidat — hanya informasi"}
 
 
 def smart_setup(symbol, tf):

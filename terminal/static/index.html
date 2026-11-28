@@ -69,10 +69,10 @@
       <span class="seg" id="s-tfs"></span>
       <label>Tampilkan <select id="s-flt"><option value="">semua</option><option value="1">gagal 1x</option><option value="2">gagal 2x</option>
         <option value="12" selected>gagal 1x atau 2x</option><option value="3">gagal ≥ 3x</option><option value="ready">SIAP (cross berikutnya = 2x gagal)</option>
-        <option value="entry">SIAP ENTRY (pair teruji saja)</option><option value="raw">syarat terpenuhi (semua pair, belum teruji)</option><option value="pos">sedang posisi EMA smart</option></select></label>
+        <option value="entry">SIAP ENTRY (pair kandidat saja)</option><option value="raw">syarat terpenuhi (semua pair)</option><option value="pos">sedang posisi EMA smart</option></select></label>
       <button id="s-xau" title="Scan XAUUSD H1 dengan filter SIAP ENTRY">XAUUSD H1 siap entry</button>
-      <button id="s-ok" title="Scan pair yang lolos riset: XAUUSD H1 & ETHUSD H1">Pair teruji siap entry</button>
-      <button id="s-all" title="Scan semua simbol Market Watch MT5 di TF yang dipilih dengan filter SIAP ENTRY (hanya pair teruji yang bisa SIAP ENTRY)">Semua pair siap entry</button>
+      <button id="s-ok" title="Scan pair kandidat: XAUUSD H1 & ETHUSD H1">Pair kandidat siap entry</button>
+      <button id="s-all" title="Scan semua simbol Market Watch MT5 di TF yang dipilih dengan filter SIAP ENTRY (hanya pair kandidat yang bisa SIAP ENTRY)">Semua pair siap entry</button>
       <button class="pri" id="s-go">GO</button><span class="dim" id="s-cnt"></span></div>
     <div class="pb flush"><table id="s-tab"></table></div>
     <div class="note"><b>Gagal</b> = sinyal cross yang sudah selesai (sampai cross berikutnya) dan rugi. <b>Cross aktif</b> = cross terakhir yang masih berjalan, hasilnya dalam ATR.
@@ -178,6 +178,14 @@
 <section class="page" id="ACCT">
   <div class="note">Hanya membaca akun MT5 — terminal ini tidak punya fungsi untuk membuka, mengubah, atau menutup order.</div>
   <div id="ac-out"></div>
+</section>
+<section class="page" id="FWD">
+  <div class="pn"><div class="ph"><h3>Forward test EMA smart</h3><span class="sub" id="fw-sub">tanpa order · hanya data baru</span><span class="code">FWD</span></div>
+    <div class="tb"><button class="pri" id="fw-go">PERBARUI</button><span class="dim" id="fw-info"></span></div>
+    <div class="pb flush"><table id="fw-sum"></table></div>
+    <div class="note">Setelan dibekukan sejak 29 Nov 2026. Sinyal dihitung ulang dari candle MT5 yang sudah selesai, jadi komputer boleh mati. Masuk/keluar di open candle berikutnya, dipotong spread dan swap; slippage tidak tercakup.
+      <b>Z</b> = jarak rata-rata forward dari backtest (dalam standard error); di bawah 20 trade belum berarti apa-apa.</div></div>
+  <div class="pn"><div class="ph"><h3>Daftar trade forward</h3></div><div class="pb flush"><table id="fw-tab"></table></div></div>
 </section>
 <section class="page" id="PT">
   <div class="pn"><div class="ph"><h3>Paper trading</h3><span class="sub">simulasi lokal · tidak ada order ke broker</span><span class="code">PT</span></div>
