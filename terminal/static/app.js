@@ -375,8 +375,43 @@ function GP(arg, first) {
 }
 
 // ============================================================ SCAN / MOV / WEI
-async function SCAN() { busy($("s-tab")); try { sigTable($("s-tab"), await api("scan?symbols=" + encodeURIComponent($("s-syms").value))); } catch (e) { fail($("s-tab"), e); } }
-$("s-go").onclick = SCAN;
+let SCANROWS = [], sTfs = ["H1", "H4", "D1"];
+$("s-tfs").innerHTML = TFS.map(t => `<button data-tf="${t}" class="${sTfs.includes(t) ? "on" : ""}">${t}</button>`).join("");
+document.querySelectorAll("#s-tfs button").forEach(b => b.onclick = () => {
+  const t = b.dataset.tf;
+  sTfs = sTfs.includes(t) ? sTfs.filter(x => x !== t) : [...sTfs, t].slice(-4);
+  if (!sTfs.length) sTfs = [t];
+  document.querySelectorAll("#s-tfs button").forEach(x => x.classList.toggle("on", sTfs.includes(x.dataset.tf)));
+});
+$("s-mw").onclick = async () => { await loadSymbols(); if (SYMS) $("s-syms").value = SYMS.market_watch.join(","); };
+async function SCAN() {
+  busy($("s-tab"));
+  try {
+    SCANROWS = await api(`scan?symbols=${encodeURIComponent($("s-syms").value)}&tfs=${sTfs.join(",")}`);
+    scanDraw();
+  } catch (e) { fail($("s-tab"), e); }
+}
+function scanDraw() {
+  const k = $("s-flt").value;
+  const keep = r => !r.error && r.streak != null && (!k || (k === "1" && r.streak === 1) || (k === "2" && r.streak === 2) ||
+    (k === "12" && (r.streak === 1 || r.streak === 2)) || (k === "3" && r.streak >= 3) || (k === "ready" && r.next_streak >= 2));
+  const rows = SCANROWS.filter(r => keep(r) || (!k && r.error));
+  const dots = a => (a || []).map(ok => `<span class="${ok ? "up" : "dn"}">${ok ? "●" : "✕"}</span>`).join("");
+  tbl($("s-tab"), [{h: "Simbol", f: r => `<span class="amb">${esc(r.symbol)}</span>`, v: r => r.symbol}, {h: "TF", f: r => esc(r.tf), v: r => r.tf},
+    {h: "Harga", f: r => r.error ? `<span class="err">${esc(r.error).slice(0, 30)}</span>` : `<span class="wh">${px(r.close)}</span>`},
+    {h: "Gagal beruntun", f: r => r.streak == null ? "—" : `<b class="${r.streak >= 2 ? "amb" : r.streak === 1 ? "wh" : "dim"}">${r.streak}x</b>`, v: r => r.streak},
+    {h: "5 sinyal terakhir", f: r => dots(r.last5)},
+    {h: "Cross aktif", f: r => r.live_side == null ? "—" : `${r.live_side > 0 ? '<span class="up">▲ naik</span>' : '<span class="dn">▼ turun</span>'} ${r.live_bars} bar lalu`, v: r => r.live_bars},
+    {h: "Hasil berjalan", f: r => r.live_atr == null ? "—" : sgn(r.live_atr, 2, " ATR"), v: r => r.live_atr},
+    {h: "Jika cross berikutnya", f: r => r.next_streak == null ? "—" : r.next_streak >= 2 ? `<span class="tag L">SIAP · ${r.next_streak}x gagal</span>` : `${r.next_streak}x gagal`, v: r => r.next_streak},
+    {h: "EMA200", f: r => r.error ? "" : r.above_200 ? '<span class="up">atas</span>' : '<span class="dn">bawah</span>', v: r => r.above_200},
+    {h: "Jarak EMA21", f: r => r.dist_atr == null ? "—" : `<span class="${r.dist_atr < 1 ? "up" : "dn"}">${num(r.dist_atr, 2)} ATR</span>`, v: r => r.dist_atr},
+    {h: "Posisi EMA smart", f: r => r.error ? "" : posTag(r.smart_pos), v: r => r.smart_pos},
+    {h: "Posisi EMA cross", f: r => r.error ? "" : posTag(r.position), v: r => r.position}], rows,
+    {click: r => { $("g-sigk").value = "ema_smart"; go("GP", {sym: r.symbol, tf: r.tf}); }});
+  $("s-cnt") && ($("s-cnt").textContent = `${rows.length} dari ${SCANROWS.length} baris`);
+}
+$("s-go").onclick = SCAN; $("s-flt").onchange = scanDraw;
 async function MOV() {
   busy($("m-tiles"));
   try {

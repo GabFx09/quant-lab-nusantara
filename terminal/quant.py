@@ -366,15 +366,44 @@ def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200, sig="ema_cross", 
             "markers": marks, "position": int(pos[-1]) if k else 0}
 
 
+def fail_state(d, fast=9, slow=21):
+    """Status 'sinyal gagal' EMA cross (logika sama dengan pos_ema_smart & EA v1.20).
+    streak  = jumlah sinyal cross SELESAI yang gagal beruntun (tidak termasuk cross terakhir yang masih berjalan)
+    live_*  = cross terakhir: arah, harga masuk, hasil berjalan dalam ATR
+    next_streak = nilai streak bila cross berikutnya muncul SEKARANG (cross terakhir dihitung gagal jika sedang rugi)."""
+    c, o = d.close.values, d.open.values
+    fe, se = ema(d.close, fast).values, ema(d.close, slow).values
+    a = atr(d).values
+    streak, shadow, hist = 0, None, []
+    for i in range(1, len(c)):
+        g = 1 if (fe[i - 1] <= se[i - 1] and fe[i] > se[i]) else (-1 if (fe[i - 1] >= se[i - 1] and fe[i] < se[i]) else 0)
+        if not g:
+            continue
+        if shadow is not None:
+            ok = (c[i] - shadow[1]) * shadow[0] >= 0
+            streak = 0 if ok else streak + 1
+            hist.append(ok)
+        shadow = (g, o[i + 1] if i + 1 < len(c) else c[i], i)
+    if shadow is None:
+        return {"streak": None}
+    side, ent, i0 = shadow
+    flt = (c[-1] - ent) * side
+    return {"streak": streak, "live_side": int(side), "live_entry": f(ent), "live_bars": int(len(c) - 1 - i0),
+            "live_atr": f(flt / a[-1]) if a[-1] else None,
+            "next_streak": streak + 1 if flt < 0 else 0, "last5": [bool(x) for x in hist[-5:]]}
+
+
 def scan(symbols, tfs=("H1", "H4", "D1")):
     rows = []
     for s in symbols:
         for tf in tfs:
             try:
-                d, src = data.rates(s, tf, 600)
+                d, src = data.rates(s, tf, 1500)
                 c = d.close
                 fe, se, te = ema(c, 9), ema(c, 21), ema(c, 200)
                 pos = pos_ema_cross(d)
+                fs = fail_state(d)
+                smart = pos_ema_smart(d)
                 cross = np.sign(fe - se)
                 chg = np.where(cross.values[1:] != cross.values[:-1])[0]
                 a = atr(d).iloc[-1]
@@ -382,7 +411,9 @@ def scan(symbols, tfs=("H1", "H4", "D1")):
                              "above_200": bool(c.iloc[-1] > te.iloc[-1]),
                              "bars_since_cross": int(len(c) - 2 - chg[-1]) if len(chg) else None,
                              "position": int(pos[-1]), "rsi": f(rsi(c).iloc[-1]), "atr": f(a),
-                             "atr_pct": f(a / c.iloc[-1] * 100), "source": src})
+                             "atr_pct": f(a / c.iloc[-1] * 100), "source": src,
+                             "dist_atr": f(abs(c.iloc[-1] - se.iloc[-1]) / a) if a else None,
+                             "smart_pos": int(smart[-1]), **fs})
             except Exception as e:
                 rows.append({"symbol": s, "tf": tf, "error": str(e)})
     return rows

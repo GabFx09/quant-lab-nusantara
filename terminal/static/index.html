@@ -64,10 +64,16 @@
 
 <!-- ===================== SCAN / MOV / WEI ===================== -->
 <section class="page" id="SCAN">
-  <div class="pn"><div class="ph"><h3>Scanner sinyal</h3><span class="sub">EMA 9/21 + filter EMA200 — logika sama dengan EA</span><span class="code">SCAN</span></div>
-    <div class="tb"><label>Simbol <input id="s-syms" style="width:520px"></label><button class="pri" id="s-go">GO</button></div>
+  <div class="pn"><div class="ph"><h3>Scanner sinyal</h3><span class="sub">EMA 9/21 + filter EMA200 · hitungan sinyal gagal beruntun — logika sama dengan EA v1.20</span><span class="code">SCAN</span></div>
+    <div class="tb"><label>Simbol <input id="s-syms" style="width:420px"></label><button id="s-mw" title="Isi dengan semua simbol Market Watch MT5">Semua Market Watch</button>
+      <span class="seg" id="s-tfs"></span>
+      <label>Tampilkan <select id="s-flt"><option value="">semua</option><option value="1">gagal 1x</option><option value="2">gagal 2x</option>
+        <option value="12" selected>gagal 1x atau 2x</option><option value="3">gagal ≥ 3x</option><option value="ready">SIAP (cross berikutnya = entry)</option></select></label>
+      <button class="pri" id="s-go">GO</button><span class="dim" id="s-cnt"></span></div>
     <div class="pb flush"><table id="s-tab"></table></div>
-    <div class="note">Di riset kita hanya BTC/ETH H4 yang punya bukti positif (t 2,47); XAUUSD H1 belum terbukti. Sinyal ≠ jaminan.</div></div>
+    <div class="note"><b>Gagal</b> = sinyal cross yang sudah selesai (sampai cross berikutnya) dan rugi. <b>Cross aktif</b> = cross terakhir yang masih berjalan, hasilnya dalam ATR.
+      <b>Jika cross berikutnya</b> = hitungan gagal saat cross baru muncul sekarang (cross aktif yang sedang rugi ikut dihitung gagal); ≥ 2 = <b>SIAP</b>: cross berikutnya memenuhi aturan "setelah 2 gagal".
+      Entry EMA smart juga butuh searah EMA200 dan jarak &lt; 1 ATR dari EMA21. Riset XAUUSD H1: PF 1,76, t 3,05 — belum lolos uji banyak-percobaan; forward test di demo dulu.</div></div>
 </section>
 <section class="page" id="MOV">
   <div class="pn"><div class="ph"><h3>Peta pergerakan</h3><span class="sub">semua simbol Market Watch MT5 · harian</span><span class="code">MOV</span></div><div class="pb"><div id="m-tiles" class="tiles"></div></div></div>

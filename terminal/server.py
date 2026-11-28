@@ -38,10 +38,10 @@ def _num(q, k, default=None, cast=float):
     return cast(v)
 
 
-def _syms(q, default):
+def _syms(q, default, cap=20):
     s = q.get("symbols", [""])[0]
     out = [x.strip().upper() for x in s.split(",") if x.strip()] if s else list(default)
-    return [x for x in out if x.replace(".", "").replace("^", "").replace("=", "").replace("-", "").isalnum()][:20]
+    return [x for x in out if x.replace(".", "").replace("^", "").replace("=", "").replace("-", "").isalnum()][:cap]
 
 
 def _sym(q):
@@ -78,7 +78,8 @@ def api_get(path, q):
                            _num(q, "slow", 21, int), _num(q, "trend", 200, int),
                            sig if sig in quant.CHART_SIGNALS else "ema_cross", min(_num(q, "sma", 200, int), 1000))
     if path == "/api/scan":
-        return quant.scan(_syms(q, data.WATCHLIST))
+        tfs = [t for t in q.get("tfs", ["H1,H4,D1"])[0].upper().split(",") if t in data.TF_MIN][:4] or ["H1", "H4", "D1"]
+        return quant.scan(_syms(q, data.WATCHLIST, cap=150), tfs)
     if path == "/api/spec":
         return data.spec(_sym(q))
     if path == "/api/strategies":
