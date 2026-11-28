@@ -68,12 +68,17 @@
     <div class="tb"><label>Simbol <input id="s-syms" style="width:420px"></label><button id="s-mw" title="Isi dengan semua simbol Market Watch MT5">Semua Market Watch</button>
       <span class="seg" id="s-tfs"></span>
       <label>Tampilkan <select id="s-flt"><option value="">semua</option><option value="1">gagal 1x</option><option value="2">gagal 2x</option>
-        <option value="12" selected>gagal 1x atau 2x</option><option value="3">gagal ≥ 3x</option><option value="ready">SIAP (cross berikutnya = entry)</option></select></label>
+        <option value="12" selected>gagal 1x atau 2x</option><option value="3">gagal ≥ 3x</option><option value="ready">SIAP (cross berikutnya = 2x gagal)</option>
+        <option value="entry">SIAP ENTRY (pair teruji saja)</option><option value="raw">syarat terpenuhi (semua pair, belum teruji)</option><option value="pos">sedang posisi EMA smart</option></select></label>
+      <button id="s-xau" title="Scan XAUUSD H1 dengan filter SIAP ENTRY">XAUUSD H1 siap entry</button>
+      <button id="s-ok" title="Scan pair yang lolos riset: XAUUSD H1 & ETHUSD H1">Pair teruji siap entry</button>
+      <button id="s-all" title="Scan semua simbol Market Watch MT5 di TF yang dipilih dengan filter SIAP ENTRY (hanya pair teruji yang bisa SIAP ENTRY)">Semua pair siap entry</button>
       <button class="pri" id="s-go">GO</button><span class="dim" id="s-cnt"></span></div>
     <div class="pb flush"><table id="s-tab"></table></div>
     <div class="note"><b>Gagal</b> = sinyal cross yang sudah selesai (sampai cross berikutnya) dan rugi. <b>Cross aktif</b> = cross terakhir yang masih berjalan, hasilnya dalam ATR.
       <b>Jika cross berikutnya</b> = hitungan gagal saat cross baru muncul sekarang (cross aktif yang sedang rugi ikut dihitung gagal); ≥ 2 = <b>SIAP</b>: cross berikutnya memenuhi aturan "setelah 2 gagal".
-      Entry EMA smart juga butuh searah EMA200 dan jarak &lt; 1 ATR dari EMA21. Riset XAUUSD H1: PF 1,76, t 3,05 — belum lolos uji banyak-percobaan; forward test di demo dulu.</div></div>
+      Entry EMA smart juga butuh searah EMA200. <b>Setelan per pair</b> (riset 28 Nov): XAUUSD H1 = jarak &lt; 1 ATR dari EMA21 + 2x gagal; ETHUSD H1 = tanpa filter jarak + 3x gagal.
+      Hanya pair itu yang bisa <b>SIAP ENTRY</b>; pair lain memakai setelan XAUUSD sebagai informasi (indeks, XAGUSD, UK100 rugi di semua setelan). Belum lolos uji banyak-percobaan — forward test di demo dulu.</div></div>
 </section>
 <section class="page" id="MOV">
   <div class="pn"><div class="ph"><h3>Peta pergerakan</h3><span class="sub">semua simbol Market Watch MT5 · harian</span><span class="code">MOV</span></div><div class="pb"><div id="m-tiles" class="tiles"></div></div></div>

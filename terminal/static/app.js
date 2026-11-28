@@ -394,8 +394,12 @@ async function SCAN() {
 function scanDraw() {
   const k = $("s-flt").value;
   const keep = r => !r.error && r.streak != null && (!k || (k === "1" && r.streak === 1) || (k === "2" && r.streak === 2) ||
-    (k === "12" && (r.streak === 1 || r.streak === 2)) || (k === "3" && r.streak >= 3) || (k === "ready" && r.next_streak >= 2));
-  const rows = SCANROWS.filter(r => keep(r) || (!k && r.error));
+    (k === "12" && (r.streak === 1 || r.streak === 2)) || (k === "3" && r.streak >= 3) || (k === "ready" && r.next_streak >= (r.set_fails || 2)) ||
+    (k === "entry" && r.ready_entry) || (k === "raw" && r.ready_raw) || (k === "pos" && r.smart_pos !== 0));
+  const ck = (ok, txt) => `<span class="${ok ? "up" : "dn"}">${ok ? "✔" : "✘"} ${txt}</span>`;
+  let rows = SCANROWS.filter(r => keep(r) || (!k && r.error)), none = false;
+  // tidak ada yang lolos tapi yang dipindai sedikit (mis. XAUUSD H1): tetap tampilkan statusnya
+  if (!rows.length && k && SCANROWS.length && SCANROWS.length <= 8) { rows = SCANROWS; none = true; }
   const dots = a => (a || []).map(ok => `<span class="${ok ? "up" : "dn"}">${ok ? "●" : "✕"}</span>`).join("");
   tbl($("s-tab"), [{h: "Simbol", f: r => `<span class="amb">${esc(r.symbol)}</span>`, v: r => r.symbol}, {h: "TF", f: r => esc(r.tf), v: r => r.tf},
     {h: "Harga", f: r => r.error ? `<span class="err">${esc(r.error).slice(0, 30)}</span>` : `<span class="wh">${px(r.close)}</span>`},
@@ -404,15 +408,36 @@ function scanDraw() {
     {h: "Cross aktif", f: r => r.live_side == null ? "—" : `${r.live_side > 0 ? '<span class="up">▲ naik</span>' : '<span class="dn">▼ turun</span>'} ${r.live_bars} bar lalu`, v: r => r.live_bars},
     {h: "Hasil berjalan", f: r => r.live_atr == null ? "—" : sgn(r.live_atr, 2, " ATR"), v: r => r.live_atr},
     {h: "Jika cross berikutnya", f: r => r.next_streak == null ? "—" : r.next_streak >= 2 ? `<span class="tag L">SIAP · ${r.next_streak}x gagal</span>` : `${r.next_streak}x gagal`, v: r => r.next_streak},
+    {h: "Entry berikutnya", f: r => r.next_side == null ? "—" :
+      `${r.ready_entry ? '<span class="tag L">SIAP ENTRY</span> ' : ""}${r.next_side > 0 ? '<span class="up">BUY</span>' : '<span class="dn">SELL</span>'} saat cross ${r.next_side > 0 ? "naik" : "turun"}<br>` +
+      `${ck(r.chk_fail, r.set_fails + "x gagal")} ${ck(r.chk_trend, "EMA200")} ${r.chk_dist == null ? '<span class="dim">tanpa filter jarak</span>' : ck(r.chk_dist, "&lt;" + r.set_max_atr + " ATR")}` +
+      (!r.validated && r.ready_raw ? '<br><span class="dim">syarat terpenuhi, tapi pair/TF ini belum lolos riset</span>' : ""),
+      v: r => (r.ready_entry ? 10 : 0) + r.chk_fail + r.chk_trend + (r.chk_dist !== false)},
+    {h: "Setelan", f: r => r.error ? "" : r.validated ? `<span class="tag L">TERUJI</span> <span class="dim">${esc(r.set_note)}</span>` : `<span class="dim">${esc(r.set_note)}</span>`, v: r => r.validated},
     {h: "EMA200", f: r => r.error ? "" : r.above_200 ? '<span class="up">atas</span>' : '<span class="dn">bawah</span>', v: r => r.above_200},
     {h: "Jarak EMA21", f: r => r.dist_atr == null ? "—" : `<span class="${r.dist_atr < 1 ? "up" : "dn"}">${num(r.dist_atr, 2)} ATR</span>`, v: r => r.dist_atr},
     {h: "Posisi EMA smart", f: r => r.error ? "" : posTag(r.smart_pos), v: r => r.smart_pos},
     {h: "Posisi EMA cross", f: r => r.error ? "" : posTag(r.position), v: r => r.position}], rows,
     {click: r => { $("g-sigk").value = "ema_smart"; go("GP", {sym: r.symbol, tf: r.tf}); }});
-  $("s-cnt") && ($("s-cnt").textContent = `${rows.length} dari ${SCANROWS.length} baris`);
+  $("s-cnt").innerHTML = none ? '<span class="amb">belum ada yang lolos filter — status sekarang ditampilkan di bawah</span>'
+    : `${rows.length} dari ${SCANROWS.length} baris`;
 }
 $("s-go").onclick = SCAN; $("s-flt").onchange = scanDraw;
-async function MOV() {
+$("s-xau").onclick = () => {
+  $("s-syms").value = "XAUUSD"; sTfs = ["H1"];
+  document.querySelectorAll("#s-tfs button").forEach(x => x.classList.toggle("on", x.dataset.tf === "H1"));
+  $("s-flt").value = "entry"; SCAN();
+};
+$("s-ok").onclick = () => {
+  $("s-syms").value = "XAUUSD,ETHUSD"; sTfs = ["H1"];
+  document.querySelectorAll("#s-tfs button").forEach(x => x.classList.toggle("on", x.dataset.tf === "H1"));
+  $("s-flt").value = "entry"; SCAN();
+};
+$("s-all").onclick = async () => {
+  await loadSymbols();
+  if (SYMS) $("s-syms").value = SYMS.market_watch.join(",");
+  $("s-flt").value = "entry"; SCAN();
+};async function MOV() {
   busy($("m-tiles"));
   try {
     const m = await api("movers");

@@ -329,7 +329,8 @@ def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200, sig="ema_cross", 
     elif sig == "none":
         pos = np.zeros(len(d))
     elif sig == "ema_smart":
-        pos = pos_ema_smart(d, fast, slow, trend)
+        st, _ = smart_setup(symbol, tf)       # setelan per pair (sama dengan scanner)
+        pos = pos_ema_smart(d, fast, slow, trend, fails=st["fails"], max_atr=st["max_atr"] or 1e9)
     else:
         sig = "ema_cross"
         pos = pos_ema_cross(d, fast, slow, trend)
@@ -393,6 +394,23 @@ def fail_state(d, fast=9, slow=21):
             "next_streak": streak + 1 if flt < 0 else 0, "last5": [bool(x) for x in hist[-5:]]}
 
 
+# Setelan EMA smart per pair yang lolos riset (scalp/ema_fails_grid.py, 28 Nov 2026):
+# positif di kedua paruh data & stabil di beberapa jumlah gagal. Pair lain: SIAP ENTRY tidak diberikan.
+SMART_SETUPS = {
+    ("XAUUSD", "H1"): {"fails": 2, "max_atr": 1.0, "note": "jangan kejar + 2x gagal · Sharpe 0,72 t 2,57"},
+    ("ETHUSD", "H1"): {"fails": 3, "max_atr": None, "note": "tanpa jangan kejar + 3x gagal · Sharpe 1,01 t 2,65"},
+}
+SMART_DEFAULT = {"fails": 2, "max_atr": 1.0, "note": "belum teruji — hanya informasi"}
+
+
+def smart_setup(symbol, tf):
+    s = symbol.upper()
+    for (k, t), v in SMART_SETUPS.items():
+        if t == tf and (s == k or (s.startswith(k) and len(s) - len(k) <= 2)):   # mis. XAUUSDm
+            return v, True
+    return SMART_DEFAULT, False
+
+
 def scan(symbols, tfs=("H1", "H4", "D1")):
     rows = []
     for s in symbols:
@@ -403,7 +421,8 @@ def scan(symbols, tfs=("H1", "H4", "D1")):
                 fe, se, te = ema(c, 9), ema(c, 21), ema(c, 200)
                 pos = pos_ema_cross(d)
                 fs = fail_state(d)
-                smart = pos_ema_smart(d)
+                st, valid = smart_setup(s, tf)
+                smart = pos_ema_smart(d, fails=st["fails"], max_atr=st["max_atr"] or 1e9)
                 cross = np.sign(fe - se)
                 chg = np.where(cross.values[1:] != cross.values[:-1])[0]
                 a = atr(d).iloc[-1]
@@ -414,6 +433,17 @@ def scan(symbols, tfs=("H1", "H4", "D1")):
                              "atr_pct": f(a / c.iloc[-1] * 100), "source": src,
                              "dist_atr": f(abs(c.iloc[-1] - se.iloc[-1]) / a) if a else None,
                              "smart_pos": int(smart[-1]), **fs})
+                r = rows[-1]
+                if r.get("live_side"):
+                    # syarat entry EMA smart bila cross berikutnya (arah kebalikan cross aktif) muncul sekarang
+                    nx = -r["live_side"]
+                    r["next_side"] = nx
+                    r["chk_fail"] = r["next_streak"] >= st["fails"]
+                    r["chk_trend"] = bool(r["above_200"]) if nx > 0 else not r["above_200"]
+                    r["chk_dist"] = None if st["max_atr"] is None else bool(r["dist_atr"] is not None and r["dist_atr"] < st["max_atr"])
+                    r["ready_raw"] = bool(r["chk_fail"] and r["chk_trend"] and r["chk_dist"] is not False)
+                    r["ready_entry"] = bool(valid and r["ready_raw"])
+                r.update({"validated": valid, "set_fails": st["fails"], "set_max_atr": st["max_atr"], "set_note": st["note"]})
             except Exception as e:
                 rows.append({"symbol": s, "tf": tf, "error": str(e)})
     return rows

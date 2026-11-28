@@ -76,3 +76,40 @@ Diperbarui: 14 November 2026. Data: M1 XAUUSD dari akun Exness MT5, Mei 2017 –
 - Mesin terminal (dengan swap): ema_smart Sharpe 0,86, t 2,64, maxDD -10% vs ema_cross Sharpe 0,49, t 1,49, DD -23%.
 - Belum lolos Bonferroni (~44 uji, ambang t ~3,2); paruh pertama (2017-2022) hanya sedikit positif.
 - EA v1.20: input Jangan_Kejar, Min_Gagal_Beruntun (default 2), ADX_Min (default mati), varian default 3.
+
+## Update 28 Nov: aturan EMA smart di pair lain
+
+Script: `ema_smart_multi.py` dan `ema_smart_multi_long.py`, mesin Quant Lab dengan spread dan swap Exness.
+
+Varian "+kejar+2 gagal" = EMA200 + jarak <1 ATR + setelah 2 sinyal gagal. Sh1/Sh2 = Sharpe paruh data pertama/kedua.
+
+| Simbol | H1 Sharpe (t) | H1 Sh1 / Sh2 | H4 Sharpe (t) |
+|---|---|---|---|
+| XAUUSD | **0,72 (2,57)** | 0,35 / 1,02 | 0,46 (1,64) |
+| ETHUSD | 0,62 (1,62) | 0,50 / 0,86 | −0,10 |
+| US30 | 0,41 (1,20) | 0,29 / 0,69 | −0,10 |
+| BTCUSD | 0,22 (0,57) | 0,41 / −0,18 | 0,47 (1,69) |
+| USTEC | 0,12 | | 0,29 |
+| US500 | −0,09 | | 0,06 |
+| JP225 | −0,35 | | 0,12 |
+| XAGUSD | −0,23 | | −0,19 |
+| UK100 | −0,50 | | −0,43 |
+
+Kesimpulan:
+- Hanya XAUUSD H1 yang konsisten: positif di kedua paruh data dan filter memperbaiki hasil di setiap tahap.
+- ETHUSD H1 dan US30 H1 positif, tapi t < 2. Di H4 keduanya negatif, jadi kemungkinan kebetulan.
+- Crypto H4 lebih baik dengan EMA cross biasa long-only (BTC Sharpe 0,69, t 2,47). Filter "setelah gagal" justru merusak ETH H4.
+- Indeks (UK100, US500, US30, JP225, USTEC) dan XAGUSD: EMA cross rugi atau impas setelah biaya. Filter hanya mengecilkan drawdown, tidak menciptakan edge.
+
+### Berapa kali gagal yang terbaik per pair? (`ema_fails_grid.py`, gagal 0–4x, dengan/tanpa jangan kejar)
+
+Total sekitar 180 kombinasi, jadi ambang Bonferroni t ≈ 3,6. Tidak ada yang lolos. Pilih **area** yang stabil, bukan satu angka terbaik.
+
+| Pair | Setelan terbaik | Sharpe (t) | Paruh 1 / 2 | Catatan |
+|---|---|---|---|---|
+| XAUUSD H1 | jangan kejar, gagal 1–4x | 0,72–0,75 (t ~2,6) | positif semua | Stabil di semua jumlah gagal |
+| ETHUSD H1 | tanpa jangan kejar, gagal 2–4x | 0,79–1,01 (t 2,1–2,65) | 1,16 / 0,84 (3x) | Kandidat kedua |
+| BTCUSD H4 | tanpa jangan kejar, gagal 1–3x | 0,63–0,75 (t 2,3–2,7) | 1,08 / 0,20 (2x) | Paruh 2 lemah; edge memudar |
+| ETHUSD H4 | tanpa jangan kejar, setiap cross atau gagal 2x | ~0,7 (t ~2,1) | 1,1 / ~0,1 | Paruh 2 ≈ 0 |
+| US30 / USTEC H1 | gagal 2–4x | 0,4–0,5 (t ~1,2) | positif | Lemah, bisa kebetulan |
+| US500, JP225, XAGUSD, UK100 | tidak ada | ≤ 0,2 atau negatif | | Jumlah gagal berapa pun tidak menolong |
