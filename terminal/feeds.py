@@ -139,7 +139,7 @@ def equity(ticker):
         t = yf.Ticker(ticker)
         info = t.info or {}
         h = t.history(period="2y", interval="1d")
-        prices = [[int(i.timestamp()), float(c)] for i, c in zip(h.index, h.Close)] if not h.empty else []
+        prices = [[int(i.timestamp()), float(c)] for i, c in zip(h.index, h.Close) if c == c] if not h.empty else []
         fin = {}
         try:
             inc = t.income_stmt

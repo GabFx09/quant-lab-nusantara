@@ -306,7 +306,10 @@ async function gp(reset, keep) {
     G.d = d; gpDraw(keep && !reset);
     $("g-src").textContent = `${d.source} · UTC`;
     gpSide(sym, d);
-  } catch (e) { $("g-src").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  } catch (e) {
+    $("g-src").innerHTML = `<span class="err">GAGAL memuat ${esc(sym)} ${esc(gTF)}: ${esc(e.message)}</span>`;
+    toast(`Grafik ${sym} ${gTF}: ${e.message}`);
+  }
 }
 async function gpSide(sym, d) {
   const c = d.candles, last = c.at(-1), atr = d.atr.at(-1)?.[1], rsi = d.rsi.at(-1)?.[1];

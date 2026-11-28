@@ -1,5 +1,6 @@
 """Quant Lab Terminal — server lokal (hanya 127.0.0.1). Jalankan: python -m terminal.server"""
 import json
+import math
 import mimetypes
 import sys
 import traceback
@@ -12,6 +13,22 @@ from . import data, deep, feeds, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 STATIC = Path(__file__).resolve().parent / "static"
+
+
+def _clean(x):
+    """NaN/inf -> None dan tipe numpy -> Python, supaya JSON selalu valid (mis. data Yahoo yang kosong)."""
+    if isinstance(x, dict):
+        return {k: _clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v) for v in x]
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if hasattr(x, "item") and not isinstance(x, (str, bytes)):
+        try:
+            return _clean(x.item())
+        except (ValueError, TypeError):
+            return str(x)
+    return x
 
 
 def _num(q, k, default=None, cast=float):
@@ -196,7 +213,7 @@ class H(BaseHTTPRequestHandler):
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         if isinstance(body, (dict, list)):
-            body = json.dumps(body, default=str, allow_nan=False).encode()
+            body = json.dumps(_clean(body), default=str, allow_nan=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
