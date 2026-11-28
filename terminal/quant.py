@@ -52,6 +52,44 @@ def pos_ema_cross(d, fast=9, slow=21, trend=200, long_only=False):
     return pos
 
 
+def adx(d, n=14):
+    up, dn = d.high.diff(), -d.low.diff()
+    pdm = np.where((up > dn) & (up > 0), up, 0.0)
+    ndm = np.where((dn > up) & (dn > 0), dn, 0.0)
+    a = atr(d, n).values
+    rma = lambda x: pd.Series(x, index=d.index).ewm(alpha=1 / n, adjust=False).mean().values
+    pdi, ndi = 100 * rma(pdm) / a, 100 * rma(ndm) / a
+    return rma(100 * np.abs(pdi - ndi) / np.maximum(pdi + ndi, 1e-9))
+
+
+def pos_ema_smart(d, fast=9, slow=21, trend=200, max_atr=1.0, fails=2, adx_min=0, long_only=False, **_):
+    """EMA cross + EMA200, hanya jika close < max_atr x ATR dari EMA lambat ("jangan kejar"),
+    dan hanya setelah `fails` sinyal cross sebelumnya gagal beruntun. Sinyal gagal = trade bayangan
+    (masuk open bar sesudah cross, keluar di cross berikutnya) rugi; hasilnya dinilai di close bar
+    cross berikutnya, jadi tidak memakai data masa depan. adx_min > 0 = filter ADX tambahan."""
+    c, o = d.close.values, d.open.values
+    fe, se, te = ema(d.close, fast).values, ema(d.close, slow).values, ema(d.close, trend).values
+    a = atr(d).values
+    ad = adx(d) if adx_min > 0 else None
+    pos, cur = np.zeros(len(c)), 0
+    streak, shadow = 0, None          # shadow = (arah, harga masuk)
+    for i in range(1, len(c)):
+        g = 1 if (fe[i - 1] <= se[i - 1] and fe[i] > se[i]) else (-1 if (fe[i - 1] >= se[i - 1] and fe[i] < se[i]) else 0)
+        if g:
+            if shadow is not None:
+                streak = streak + 1 if (c[i] - shadow[1]) * shadow[0] < 0 else 0
+            shadow = (g, o[i + 1]) if i + 1 < len(c) else None
+            if cur == -g:
+                cur = 0
+            ok = (i >= trend and ((g > 0 and c[i] > te[i]) or (g < 0 and c[i] < te[i]))
+                  and abs(c[i] - se[i]) < max_atr * a[i] and streak >= fails
+                  and (ad is None or ad[i] > adx_min) and not (long_only and g < 0))
+            if cur == 0 and ok:
+                cur = g
+        pos[i] = cur
+    return pos
+
+
 def pos_sma_trend(d, n=200, **_):
     return np.where(d.close > d.close.rolling(n).mean(), 1.0, 0.0)
 
@@ -91,6 +129,7 @@ def pos_hold(d, **_):
 
 STRATEGIES = {
     "ema_cross": ("EMA cross + filter tren (EMA 9/21+200)", pos_ema_cross),
+    "ema_smart": ("EMA cross + EMA200 + jangan kejar + setelah 2 gagal", pos_ema_smart),
     "sma_trend": ("Long jika di atas SMA", pos_sma_trend),
     "donchian": ("Donchian breakout", pos_donchian),
     "momentum": ("Momentum (long/kas)", pos_momentum),
@@ -270,7 +309,8 @@ def seasonality(symbol, bars=80000, start=None):
 
 
 # ------------------------------------------------------------------ grafik & scanner
-CHART_SIGNALS = {"ema_cross": "EMA cross + filter EMA200", "sma_trend": "Long di atas SMA 200",
+CHART_SIGNALS = {"ema_cross": "EMA cross + filter EMA200",
+                 "ema_smart": "EMA cross + EMA200 + jangan kejar (<1 ATR) + setelah 2 gagal", "sma_trend": "Long di atas SMA 200",
                  "donchian": "Donchian 20 (long)", "momentum": "Momentum 30 (long)", "none": "Tanpa sinyal"}
 
 
@@ -288,6 +328,8 @@ def chart(symbol, tf="H1", n=1000, fast=9, slow=21, trend=200, sig="ema_cross", 
         pos = pos_momentum(d, n=30)
     elif sig == "none":
         pos = np.zeros(len(d))
+    elif sig == "ema_smart":
+        pos = pos_ema_smart(d, fast, slow, trend)
     else:
         sig = "ema_cross"
         pos = pos_ema_cross(d, fast, slow, trend)
@@ -449,7 +491,7 @@ def portfolio(symbols, tf="H4", strategy="ema_cross", params=None, start=None, b
 
 
 # ------------------------------------------------------------------ peringkat semua pair x TF x strategi (job latar)
-RANK_PARAMS = {"ema_cross": {}, "sma_trend": {"n": 200}, "donchian": {"n": 20}, "momentum": {"n": 30},
+RANK_PARAMS = {"ema_cross": {}, "ema_smart": {}, "sma_trend": {"n": 200}, "donchian": {"n": 20}, "momentum": {"n": 30},
                "rsi_revert": {"n": 14, "lo": 30}, "hold": {}}
 RANK_BARS = {"M15": 100000, "H1": 100000, "H4": 30000, "D1": 5000}
 RANK = {"running": False, "done": 0, "total": 0, "rows": [], "current": "", "error": None, "started": None}

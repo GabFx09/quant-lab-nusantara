@@ -196,7 +196,7 @@ async function CS() {
 
 // ============================================================ RANK — peringkat strategi
 let RK, rkTimer;
-const RK_PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},
+const RK_PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, ema_smart: {fast: 9, slow: 21, trend: 200, max_atr: 1, fails: 2, adx_min: 0}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},
   momentum: {n: 30}, rsi_revert: {n: 14, lo: 30}, hold: {}};
 async function rkStart() {
   const tfs = [...document.querySelectorAll(".rk-tf:checked")].map(x => x.value);

@@ -139,7 +139,7 @@ def _date(q):
 def api_post(path, b):
     if path == "/api/backtest":
         params = {k: (int(v) if float(v).is_integer() else float(v)) for k, v in (b.get("params") or {}).items()
-                  if k in ("fast", "slow", "trend", "n", "lo", "hi")}
+                  if k in ("fast", "slow", "trend", "n", "lo", "hi", "max_atr", "fails", "adx_min")}
         if "long_only" in (b.get("params") or {}):
             params["long_only"] = bool(b["params"]["long_only"])
         if b.get("strategy") not in quant.STRATEGIES:
@@ -179,7 +179,7 @@ def api_post(path, b):
         syms = [x for x in (_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])[:12])]
         if b.get("strategy") not in quant.STRATEGIES:
             raise ValueError("Strategi tidak dikenal")
-        params = {k: v for k, v in (b.get("params") or {}).items() if k in ("fast", "slow", "trend", "n", "lo", "long_only")}
+        params = {k: v for k, v in (b.get("params") or {}).items() if k in ("fast", "slow", "trend", "n", "lo", "long_only", "max_atr", "fails", "adx_min")}
         return quant.portfolio(syms, _tf({"tf": [b.get("tf", "H4")]}), b["strategy"], params,
                                _date({"start": [b.get("start") or ""]}), use_swap=bool(b.get("use_swap", True)), size=_size(b))
     if path == "/api/watchlist/set":

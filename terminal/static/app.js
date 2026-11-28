@@ -428,7 +428,7 @@ async function EQ(arg, first) {
 $("e-go").onclick = () => EQ({reload: true}); $("e-t").onkeydown = e => e.key === "Enter" && EQ({reload: true});
 
 // ============================================================ BACKTEST
-const PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},
+const PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, ema_smart: {fast: 9, slow: 21, trend: 200, max_atr: 1, fails: 2, adx_min: 0}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},
   momentum: {n: 30}, rsi_revert: {n: 14, lo: 30}, hold: {}};
 async function btInit() {
   const s = await api("strategies");

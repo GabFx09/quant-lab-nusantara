@@ -34,7 +34,7 @@ Tampilan gaya terminal profesional: command line (`XAUUSD GP H4`, `BTCUSD BT`, `
 | MULTI | 4 grafik sekaligus |
 | ALRT / ACCT | Alert harga/sinyal; monitor akun MT5 (hanya baca) |
 | DEEP | DeepChart order flow dari tick MT5: footprint jual×beli per level, imbalance, POC per bar, delta, CVD, volume profile (POC/VAH/VAL), time & sales. Volume = jumlah tick, arah = aturan tick (Exness tidak punya volume nyata/DOM) |
-| GP sinyal | Pilihan sinyal grafik: EMA cross+EMA200, Long di atas SMA 200, Donchian 20, Momentum 30 |
+| GP sinyal | Pilihan sinyal grafik: EMA cross+EMA200, EMA smart (EMA200 + jangan kejar <1 ATR dari EMA21 + hanya setelah 2 sinyal gagal beruntun), Long di atas SMA 200, Donchian 20, Momentum 30. EMA smart juga ada di BT/RANK/PORT |
 
 ## Keamanan
 - **Tidak ada fungsi kirim order.** Kode hanya membaca data MT5 (`copy_rates`, `symbol_info`, `tick`, `account_info`). Paper trading murni simulasi lokal.
