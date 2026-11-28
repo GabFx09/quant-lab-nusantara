@@ -146,12 +146,37 @@ function clock() {
 setInterval(clock, 1000); clock();
 
 // ============================================================ status, simbol, pita harga
-let WATCH = [], WL = [], WEIDATA = [], prevPx = {};
+let WATCH = [], WL = [], WEIDATA = [], prevPx = {}, SYMS = null;
+// daftar pilihan simbol & saham (sekali saja)
+async function loadSymbols() {
+  if (SYMS) return;
+  try {
+    SYMS = await api("symbols");
+    const opt = a => a.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    $("symlist").innerHTML = SYMS.all.map(x => `<option value="${esc(x)}">`).join("");
+    $("g-pick").innerHTML = `<option value="">pilih simbol ▾</option><optgroup label="Market Watch MT5">${opt(SYMS.market_watch)}</optgroup>`;
+    const eq = SYMS.equity || {};
+    $("e-pick").innerHTML = `<option value="">pilih saham ▾</option>` + Object.entries(eq).map(([g, a]) => `<optgroup label="${esc(g)}">${opt(a)}</optgroup>`).join("");
+    $("eqlist").innerHTML = Object.values(eq).flat().map(x => `<option value="${esc(x)}">`).join("");
+  } catch (e) { SYMS = null; }
+}
+// Kotak simbol dengan daftar saran: saat diklik, kosongkan sementara supaya SEMUA saran muncul
+// (browser hanya menampilkan saran yang cocok dengan teks di kotak). Bila tidak diisi, nilai lama kembali.
+document.addEventListener("focusin", e => {
+  const el = e.target;
+  if (el.tagName !== "INPUT" || !el.getAttribute("list")) return;
+  el.dataset.prev = el.value; el.placeholder = el.value; el.value = "";
+});
+document.addEventListener("focusout", e => {
+  const el = e.target;
+  if (el.tagName === "INPUT" && el.getAttribute("list") && !el.value.trim() && el.dataset.prev) el.value = el.dataset.prev;
+});
 async function status() {
   try {
     const s = await api("status");
     WATCH = s.watchlist;
     $("symlist").innerHTML = WATCH.map(x => `<option value="${esc(x)}">`).join("");
+    loadSymbols();
     if (!$("s-syms").value) $("s-syms").value = WATCH.join(",");
     const m = s.mt5;
     $("st-mt5").innerHTML = m.connected ? `MT5 <span class="up">ONLINE</span> ${esc(m.server)} ${m.real ? '<span class="amb">REAL</span>' : "DEMO"}`
@@ -259,7 +284,10 @@ const segTF = () => document.querySelectorAll("#g-tf button").forEach(b => b.cla
 $("g-sigk").onchange = () => { try { localStorage.setItem("qlt-sig", $("g-sigk").value); } catch (e) {} gp(false, true); };
 try { const sv = localStorage.getItem("qlt-sig"); if (sv) $("g-sigk").value = sv; } catch (e) {}
 $("g-go").onclick = () => gp(true);
-$("g-sym").onkeydown = e => e.key === "Enter" && gp(true);
+$("g-sym").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { e.target.blur(); gp(true); } };
+// memilih dari daftar saran (Chrome/Edge: inputType kosong atau insertReplacementText)
+$("g-sym").addEventListener("input", e => { if ((!e.inputType || e.inputType === "insertReplacementText") && e.target.value.trim()) { e.target.blur(); gp(true); } });
+$("g-pick").onchange = () => { if ($("g-pick").value) { $("g-sym").value = $("g-pick").value; $("g-pick").value = ""; gp(true); } };
 function gpInit() {
   G.c = mkChart($("g-main"));
   G.cs = G.c.addCandlestickSeries({upColor: "#3ddc84", downColor: "#ff4d4d", borderVisible: false, wickUpColor: "#3ddc84", wickDownColor: "#ff4d4d"});
@@ -300,7 +328,7 @@ function gpDraw(keep) {
 }
 async function gp(reset, keep) {
   if (!G.c) gpInit();
-  const sym = $("g-sym").value.trim().toUpperCase();
+  const sym = ($("g-sym").value.trim() || $("g-sym").dataset.prev || "XAUUSD").toUpperCase();   // kotak bisa kosong sementara saat diketik
   try {
     const d = await api(`chart?symbol=${encodeURIComponent(sym)}&tf=${gTF}&n=1200&fast=${$("g-f").value}&slow=${$("g-s").value}&trend=${$("g-t").value}&sig=${$("g-sigk").value}`);
     G.d = d; gpDraw(keep && !reset);
@@ -425,7 +453,10 @@ async function EQ(arg, first) {
     c.timeScale().fitContent();
   } catch (e) { fail($("e-out"), e); }
 }
-$("e-go").onclick = () => EQ({reload: true}); $("e-t").onkeydown = e => e.key === "Enter" && EQ({reload: true});
+$("e-go").onclick = () => EQ({reload: true});
+$("e-t").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { e.target.blur(); EQ({reload: true}); } };
+$("e-t").addEventListener("input", e => { if ((!e.inputType || e.inputType === "insertReplacementText") && e.target.value.trim()) { e.target.blur(); EQ({reload: true}); } });
+$("e-pick").onchange = () => { if ($("e-pick").value) { $("e-t").value = $("e-pick").value; $("e-pick").value = ""; EQ({reload: true}); } };
 
 // ============================================================ BACKTEST
 const PARAMS = {ema_cross: {fast: 9, slow: 21, trend: 200, long_only: false}, ema_smart: {fast: 9, slow: 21, trend: 200, max_atr: 1, fails: 2, adx_min: 0}, sma_trend: {n: 200}, donchian: {n: 20, long_only: true},

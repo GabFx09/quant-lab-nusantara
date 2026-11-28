@@ -66,6 +66,8 @@ def _wl():
 def api_get(path, q):
     if path == "/api/status":
         return {"mt5": data.mt5_status(), "watchlist": _wl()}
+    if path == "/api/symbols":
+        return {**data.symbols(), "equity": feeds.EQ_LIST}
     if path == "/api/watchlist":
         return data.watchlist_quotes(_syms(q, _wl()))
     if path == "/api/global":

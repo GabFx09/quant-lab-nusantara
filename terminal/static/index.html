@@ -37,7 +37,8 @@
   <div class="grid g32" style="grid-template-columns:1fr 290px">
     <div class="pn">
       <div class="tb">
-        <input id="g-sym" class="sym" value="XAUUSD" list="symlist">
+        <input id="g-sym" class="sym" value="XAUUSD" list="symlist" title="Ketik simbol lalu Enter, atau pilih dari daftar">
+        <select id="g-pick" title="Pilih simbol (Market Watch MT5)"><option value="">pilih simbol ▾</option></select>
         <span class="seg" id="g-tf"></span>
         <label><input type="checkbox" id="g-ema" checked>EMA</label>
         <label><input type="checkbox" id="g-bb">Bollinger</label>
@@ -96,7 +97,8 @@
 </section>
 <section class="page" id="EQ">
   <div class="pn"><div class="ph"><h3>Riset saham</h3><span class="sub">IDX pakai akhiran .JK — BBCA.JK, TLKM.JK · AS: AAPL, NVDA</span><span class="code">EQ</span></div>
-    <div class="tb"><input id="e-t" class="w" value="BBCA.JK" style="text-transform:uppercase"><button class="pri" id="e-go">GO</button></div></div>
+    <div class="tb"><input id="e-t" class="w" value="BBCA.JK" list="eqlist" style="text-transform:uppercase" title="Ketik kode saham lalu Enter (TLKM atau TLKM.JK)">
+      <select id="e-pick" title="Pilih saham"><option value="">pilih saham ▾</option></select><button class="pri" id="e-go">GO</button></div></div>
   <div id="e-out"></div>
 </section>
 
@@ -262,7 +264,7 @@
 </main>
 <div class="status" id="status"><b>QLT</b><span id="st-mt5">menyambung…</span><span id="st-upd"></span><span style="margin-left:auto">HANYA BACA · tanpa order</span></div>
 <div class="toast" id="toast"></div>
-<datalist id="symlist"></datalist>
+<datalist id="symlist"></datalist><datalist id="eqlist"></datalist>
 <script src="app.js"></script>
 <script src="app2.js"></script>
 <script src="app3.js"></script>

@@ -4,7 +4,7 @@ const DP = {d: null, barW: 74, off: 0, drag: null, timer: null, hover: null};
 const DPC = {bg: "#0a0a0a", grid: "#161616", text: "#cfcfcf", dim: "#6e6e6e", up: "#3ddc84", dn: "#ff4d4d", amber: "#ffa500", poc: "#ffd400", va: "rgba(255,165,0,.06)"};
 
 async function dpLoad(keep) {
-  const sym = $("dp-sym").value.trim().toUpperCase();
+  const sym = ($("dp-sym").value.trim() || $("dp-sym").dataset.prev || "XAUUSD").toUpperCase();
   const q = `deep?symbol=${encodeURIComponent(sym)}&tf=${$("dp-tf").value}&hours=${$("dp-h").value}${$("dp-step").value ? "&step=" + encodeURIComponent($("dp-step").value) : ""}`;
   try {
     const d = await api(q);

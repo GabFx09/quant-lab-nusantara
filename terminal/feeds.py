@@ -131,14 +131,44 @@ FIELDS = ["longName", "sector", "industry", "country", "currency", "marketCap", 
           "targetMeanPrice", "recommendationKey", "numberOfAnalystOpinions", "longBusinessSummary"]
 
 
-def equity(ticker):
-    ticker = re.sub(r"[^A-Za-z0-9.\-^=]", "", ticker)[:20]
+EQ_LIST = {
+    "IDX": ["BBCA.JK", "BBRI.JK", "BMRI.JK", "BBNI.JK", "TLKM.JK", "ASII.JK", "UNVR.JK", "ICBP.JK", "INDF.JK",
+            "GOTO.JK", "ANTM.JK", "ADRO.JK", "PTBA.JK", "ITMG.JK", "MDKA.JK", "INCO.JK", "UNTR.JK", "AMRT.JK",
+            "CPIN.JK", "KLBF.JK", "SMGR.JK", "PGAS.JK", "MEDC.JK", "BRPT.JK", "TPIA.JK", "AMMN.JK", "BREN.JK",
+            "EXCL.JK", "ISAT.JK", "BUKA.JK", "ARTO.JK", "BRIS.JK", "MAPI.JK", "ACES.JK", "HRUM.JK", "TOWR.JK"],
+    "AS": ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO", "AMD", "NFLX", "JPM", "V", "MA",
+           "BRK-B", "XOM", "LLY", "UNH", "COST", "WMT", "KO", "DIS", "INTC", "PLTR", "COIN", "MSTR"],
+}
 
+
+def equity(ticker):
+    ticker = re.sub(r"[^A-Za-z0-9.\-^=]", "", ticker)[:20].upper()
+    if not ticker:
+        raise ValueError("Kode saham kosong")
+    r = _equity(ticker)
+    # kode IDX tanpa akhiran (mis. TLKM) -> coba TLKM.JK
+    if not r["prices"] and "." not in ticker and "=" not in ticker and "^" not in ticker:
+        r2 = _equity(ticker + ".JK")
+        if r2["prices"]:
+            return r2
+    if not r["prices"]:
+        raise ValueError(f"Data {ticker} tidak ditemukan di Yahoo. Saham IDX pakai akhiran .JK (mis. TLKM.JK)")
+    return r
+
+
+def _equity(ticker):
     def load():
         import yfinance as yf
         t = yf.Ticker(ticker)
-        info = t.info or {}
-        h = t.history(period="2y", interval="1d")
+        try:
+            info = t.info or {}
+        except Exception:
+            info = {}
+        try:
+            h = t.history(period="2y", interval="1d")
+        except Exception:
+            import pandas as pd
+            h = pd.DataFrame()
         prices = [[int(i.timestamp()), float(c)] for i, c in zip(h.index, h.Close) if c == c] if not h.empty else []
         fin = {}
         try:

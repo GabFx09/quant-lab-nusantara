@@ -241,6 +241,20 @@ def global_markets():
 
 
 # ------------------------------------------------------------------ movers & akun (hanya baca)
+def symbols():
+    """Daftar simbol untuk pilihan di UI: Market Watch MT5 + watchlist, dan semua simbol MT5."""
+    def load():
+        m = mt5()
+        if m is None:
+            return {"market_watch": list(WATCHLIST), "all": list(dict.fromkeys(list(WATCHLIST) + list(YAHOO)))}
+        with _lock:
+            allv = m.symbols_get() or []
+        mw = [s.name for s in allv if s.visible]
+        return {"market_watch": list(dict.fromkeys(list(WATCHLIST) + mw)),
+                "all": sorted({s.name for s in allv} | set(WATCHLIST))}
+    return cached("symbols", 600, load)
+
+
 def movers(limit=80):
     """Perubahan harian semua simbol di Market Watch MT5 (atau watchlist bila MT5 tidak tersambung)."""
     def load():
