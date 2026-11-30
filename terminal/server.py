@@ -1,8 +1,11 @@
 """Quant Lab Terminal — server lokal (hanya 127.0.0.1). Jalankan: python -m terminal.server"""
+import http.client
 import json
 import math
 import mimetypes
+import socket
 import sys
+import threading
 import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +15,8 @@ from urllib.parse import parse_qs, urlparse
 from . import data, deep, feeds, forward, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
+PORT_TRIES = 20   # port dipakai aplikasi lain -> coba port berikutnya
+PORT_FILE = Path(__file__).resolve().parent.parent / "data_cache" / "terminal_port.txt"
 STATIC = Path(__file__).resolve().parent / "static"
 
 
@@ -258,22 +263,80 @@ class H(BaseHTTPRequestHandler):
         self._run(api_post, urlparse(self.path).path, b)
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False   # di Windows mencegah 2 server di port yang sama
+    daemon_threads = True
+
+    def server_bind(self):
+        # Windows: tanpa ini server lain (mis. `python -m http.server`) bisa ikut menempel di port kita
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def _saved_port():
+    try:
+        return int(PORT_FILE.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _is_ours(port):
+    """True bila yang mendengarkan di port itu memang Quant Lab Terminal."""
+    c = http.client.HTTPConnection(HOST, port, timeout=3)
+    try:
+        c.connect()
+    except OSError:
+        return False
+    try:
+        c.request("GET", "/")
+        return b"<title>Quant Lab Terminal</title>" in c.getresponse().read(4096)
+    except TimeoutError:
+        # mt5.initialize membekukan proses (sampai ~60 dtk) bila MT5 tidak menjawab -> andalkan catatan port
+        return _saved_port() == port
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        c.close()
+
+
+def _print_mt5():
+    st = data.mt5_status()
+    print("MT5:", "tersambung (hanya baca data)" if st["connected"] else f"tidak tersambung — pakai Binance/Yahoo ({st['error']})")
+
+
+def _already(port):
+    print(f"Terminal sudah berjalan. Buka http://{HOST}:{port}/")
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(f"http://{HOST}:{port}/")
+
+
 def main():
     port = PORT
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
-    ThreadingHTTPServer.allow_reuse_address = False   # di Windows mencegah 2 server di port yang sama
-    try:
-        srv = ThreadingHTTPServer((HOST, port), H)
-    except OSError:
-        print(f"Port {port} sudah dipakai — terminal mungkin sudah berjalan. Buka http://{HOST}:{port}/")
-        if "--no-browser" not in sys.argv:
-            webbrowser.open(f"http://{HOST}:{port}/")
+    saved = _saved_port()
+    if "--port" not in sys.argv and saved and saved != port and _is_ours(saved):
+        return _already(saved)
+    for p in range(port, min(port + PORT_TRIES, 65536)):
+        try:
+            srv = Server((HOST, p), H)
+            break
+        except OSError:
+            if _is_ours(p):
+                return _already(p)
+            print(f"Port {p} dipakai aplikasi lain, mencoba port berikutnya...")
+    else:
+        print(f"Tidak ada port kosong mulai dari {port}. Coba: python -m terminal.server --port 8800")
         return
-    url = f"http://{HOST}:{port}/"
+    try:
+        PORT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PORT_FILE.write_text(str(p))
+    except OSError:
+        pass
+    url = f"http://{HOST}:{p}/"
     print(f"Quant Lab Terminal berjalan di {url}  (Ctrl+C untuk berhenti)")
-    st = data.mt5_status()
-    print("MT5:", "tersambung (hanya baca data)" if st["connected"] else f"tidak tersambung — pakai Binance/Yahoo ({st['error']})")
+    threading.Thread(target=_print_mt5, daemon=True).start()   # MT5 bisa lama; jangan menahan server
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
     try:

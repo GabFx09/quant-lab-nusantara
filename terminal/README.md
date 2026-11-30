@@ -1,6 +1,6 @@
 # Quant Lab Terminal
 
-Terminal riset pribadi bergaya Fincept Terminal. Jalan di komputer sendiri, di `http://127.0.0.1:8765`.
+Terminal riset pribadi bergaya Fincept Terminal. Jalan di komputer sendiri, di `http://127.0.0.1:8765` (bila port itu dipakai aplikasi lain, otomatis pindah ke 8766, dst.; alamatnya tampil di jendela).
 
 **Cara menjalankan:** klik dua kali `Terminal.bat` di folder proyek, atau jalankan `python -m terminal.server`.
 
