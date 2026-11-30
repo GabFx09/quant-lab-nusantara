@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import data, deep, feeds, forward, perf, quant, store
+from . import data, deep, feeds, forward, live, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 PORT_TRIES = 20   # port dipakai aplikasi lain -> coba port berikutnya
@@ -87,6 +87,8 @@ def api_get(path, q):
         return quant.scan(_syms(q, data.WATCHLIST, cap=150), tfs)
     if path == "/api/forward":
         return forward.run()
+    if path == "/api/drawings":
+        return store.drawings_get(_sym(q))
     if path == "/api/spec":
         return data.spec(_sym(q))
     if path == "/api/strategies":
@@ -118,7 +120,7 @@ def api_get(path, q):
                               start=_date(q))
     if path == "/api/deep":
         stp = q.get("step", [""])[0]
-        return data.cached(("deep", _sym(q), q.get("tf", ["5"])[0], q.get("hours", ["4"])[0], stp), 3,
+        return data.cached(("deep", _sym(q), q.get("tf", ["5"])[0], q.get("hours", ["4"])[0], stp), 0.9,
                            lambda: deep.deepchart(_sym(q), _num(q, "tf", 5, int), _num(q, "hours", 4, float),
                                                   float(stp) if stp else None))
     if path == "/api/rank":
@@ -196,6 +198,8 @@ def api_post(path, b):
         syms = [_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])][:30]
         store.kv_set("watchlist", ",".join(syms))
         return {"watchlist": syms}
+    if path == "/api/drawings/set":
+        return store.drawings_set(_sym({"symbol": [b["symbol"]]}), b.get("items"), b.get("pip"))
     if path == "/api/journal/import":
         return store.journal_import_mt5()
     if path == "/api/alerts/add":
@@ -241,10 +245,27 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send(400, {"error": str(e)})
 
+    def _stream(self, q):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+
+        def write(b):
+            self.wfile.write(b)
+            self.wfile.flush()
+        try:
+            live.stream(q, write)
+        except OSError:                       # tab ditutup / pindah halaman
+            pass
+
     def do_GET(self):
         if not self._host_ok():
             return self._send(403, {"error": "host ditolak"})
         u = urlparse(self.path)
+        if u.path == "/api/stream":
+            return self._stream(parse_qs(u.query))
         if u.path.startswith("/api/"):
             return self._run(api_get, u.path, parse_qs(u.query))
         p = (STATIC / ("index.html" if u.path in ("/", "") else u.path.lstrip("/"))).resolve()

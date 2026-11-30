@@ -38,6 +38,8 @@ Tampilan gaya terminal profesional: command line (`XAUUSD GP H4`, `BTCUSD BT`, `
 | SCAN gagal | Scanner: jumlah sinyal EMA cross gagal beruntun per pair/TF, 5 sinyal terakhir, cross aktif (hasil dalam ATR), status SIAP bila cross berikutnya = entry 'setelah 2 gagal'; filter gagal 1x/2x; pilih TF; tombol semua Market Watch |
 | SCAN setelan per pair | SIAP ENTRY hanya untuk pair kandidat (`quant.SMART_SETUPS`, belum lolos uji banyak-percobaan): XAUUSD H1 = <1 ATR + 2x gagal, ETHUSD H1 = tanpa filter jarak + 3x gagal. Pair lain hanya informasi (filter "syarat terpenuhi"). Grafik sinyal EMA smart memakai setelan yang sama |
 | FWD | Forward test EMA smart (XAUUSD H1, ETHUSD H1) sejak 29 Nov 2026 tanpa order; dihitung ulang dari candle MT5 yang sudah selesai, dibandingkan dengan backtest. Setelan dibekukan di `forward.py` |
+| Realtime | Candle GP/MULTI/LP, pita harga, watchlist, dan harga DEEP bergerak per tick MT5 lewat `/api/stream` (dibaca tiap 0,15 detik, hanya baca). EMA ikut per tick; RSI/MACD/ATR/Bollinger/VWAP/tanda dihitung ulang tiap ~2 detik. Tanda pada candle yang belum selesai bisa berubah |
+| Gambar (GP, MULTI, DEEP) | Toolbar gambar di grafik: garis tren, posisi short/long (TP, SL, R:R), kotak, jalur panah, ukur harga & waktu, panah naik/turun. Klik gambar untuk memilih: muncul panel isi pips/harga (entry, TP, SL), warna, tebal, dan ukuran 1 pip per simbol. Geser titiknya, Delete = hapus, Esc = batal, Ctrl+Z = undo. Tersimpan per simbol (sama di GP/MULTI/DEEP) di `terminal.db`; hanya gambar, tidak mengirim order |
 
 ## Keamanan
 - **Tidak ada fungsi kirim order.** Kode hanya membaca data MT5 (`copy_rates`, `symbol_info`, `tick`, `account_info`). Paper trading murni simulasi lokal.

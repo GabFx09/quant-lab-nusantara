@@ -79,7 +79,7 @@ const HELP = [
   ["ACCT", "Posisi & riwayat akun MT5 (hanya baca)"], ["PERF", "Analisis trading Anda: di mana untung/rugi (jam, simbol, lama posisi, perilaku)"],
   ["MC", "Monte Carlo: risiko bangkrut & drawdown dari winrate, R, risiko/trade"], ["PORT", "Backtest portofolio multi-simbol"],
   ["DEEP", "DeepChart: footprint jual×beli, delta, CVD, volume profile, time & sales"], ["RANK", "Peringkat semua pair × timeframe × strategi"], ["MULTI", "4 grafik sekaligus"], ["CS", "Kekuatan mata uang"], ["WL ADD XAGUSD / WL DEL XAGUSD", "Tambah / hapus simbol watchlist"], ["JRNL", "Jurnal trading + impor riwayat MT5"], ["HELP", "Halaman ini"],
-  ["Esc", "Kembali ke command line"], ["↑ / ↓", "Riwayat perintah"]];
+  ["Ctrl+Z", "Batalkan perubahan gambar terakhir (GP, MULTI, DEEP)"], ["Delete", "Hapus gambar terpilih"], ["Esc", "Kembali ke command line"], ["↑ / ↓", "Riwayat perintah"]];
 const loaded = {};
 let current = "LP";
 function go(code, arg = {}) {
@@ -91,6 +91,7 @@ function go(code, arg = {}) {
   history.replaceState(null, "", "#" + code);
   const L = LOAD[code];
   if (L) L(arg, !loaded[code]);
+  LIVE.sync();
   loaded[code] = true;
 }
 $("fkeys").innerHTML = PAGES.map(([c, l]) => `<a data-c="${c}"><b>${c}</b>${l}</a>`).join("");
@@ -186,13 +187,14 @@ async function status() {
 function tape() {
   const items = [...WL.filter(r => !r.error).map(r => [r.symbol, r.last, r.chg_pct]), ...WEIDATA.filter(r => !r.error).map(r => [r.name, r.last, r.chg_pct])];
   if (!items.length) return;
-  const html = items.map(([n, p, c]) => `<span><b>${esc(n)}</b>${px(p)} <span class="${cls(c)}">${c >= 0 ? "▲" : "▼"} ${num(Math.abs(c), 2)}%</span></span>`).join("");
+  const html = items.map(([n, p, c]) => `<span data-t="${esc(n)}"><b>${esc(n)}</b><i style="font-style:normal">${px(p)}</i> <span class="${cls(c)}">${c >= 0 ? "▲" : "▼"} ${num(Math.abs(c), 2)}%</span></span>`).join("");
   $("tape").innerHTML = html + html;   // dua kali agar berputar tanpa jeda
 }
 async function pollWatch() {
   try {
-    WL = await api("watchlist");
-    tape();
+    const w = await api("watchlist");
+    if (pointerDown) return;
+    WL = w; tape();
     if (current === "LP") drawMonitor();
   } catch (e) {}
 }
@@ -201,9 +203,9 @@ function drawMonitor() {
   tbl(el, [
     {h: "Simbol", f: r => `<span class="amb">${esc(r.symbol)}</span>`, v: r => r.symbol},
     {h: "Bid", f: r => r.error ? '<span class="err">—</span>' : `<span class="wh" data-p="${esc(r.symbol)}">${px(r.bid)}</span>`, v: r => r.bid},
-    {h: "Ask", f: r => px(r.ask)},
-    {h: "Chg%", f: r => sgn(r.chg_pct, 2), v: r => r.chg_pct},
-    {h: "Sprd", f: r => `<span class="dim">${num(r.spread, dig(r.ask))}</span>`},
+    {h: "Ask", f: r => `<span data-a="${esc(r.symbol)}">${px(r.ask)}</span>`},
+    {h: "Chg%", f: r => `<span data-g="${esc(r.symbol)}">${sgn(r.chg_pct, 2)}</span>`, v: r => r.chg_pct},
+    {h: "Sprd", f: r => `<span class="dim" data-d="${esc(r.symbol)}">${num(r.spread, dig(r.ask))}</span>`},
     {h: "20H", f: r => spark(r.spark)}, {h: "", f: r => `<span class="dim wl-x" data-x="${esc(r.symbol)}" title="hapus dari watchlist">×</span>`}], WL, {click: r => { lpSym = r.symbol; lpChart(); }});
   el.querySelectorAll(".wl-x").forEach(x => x.onclick = e => { e.stopPropagation(); wlEdit("del", x.dataset.x); });
   WL.forEach(r => {
@@ -213,11 +215,30 @@ function drawMonitor() {
   });
 }
 
+// harga streaming: hanya sel yang berubah
+LIVE.onQuote.push((s, q) => {
+  const r = WL.find(x => x.symbol === s && !x.error); if (!r) return;
+  const prev = r.last / (1 + r.chg_pct / 100), old = r.bid;
+  Object.assign(r, {bid: q.bid, ask: q.ask, last: (q.bid + q.ask) / 2, spread: q.ask - q.bid});
+  r.chg_pct = (r.last / prev - 1) * 100; prevPx[s] = q.bid;
+  const k = CSS.escape(s);
+  document.querySelectorAll(`#tape [data-t="${k}"]`).forEach(e => {
+    e.children[1].textContent = px(r.last); e.children[2].className = cls(r.chg_pct); e.children[2].textContent = `${r.chg_pct >= 0 ? "▲" : "▼"} ${num(Math.abs(r.chg_pct), 2)}%`;
+  });
+  if (current !== "LP") return;
+  const el = $("lp-wl"), set = (a, h) => { const c = el.querySelector(`[data-${a}="${k}"]`); if (c) c.innerHTML = h; return c; };
+  const c = set("p", px(q.bid)); set("a", px(q.ask)); set("g", sgn(r.chg_pct, 2)); set("d", num(r.spread, dig(q.ask)));
+  if (c && q.bid !== old) { const td = c.parentElement; td.classList.remove("flash-up", "flash-dn"); void td.offsetWidth; td.classList.add(q.bid > old ? "flash-up" : "flash-dn"); }
+});
+
 // ============================================================ LAUNCHPAD
-let lpSym = "XAUUSD", lpC, lpS, lpE1, lpE2, lpE3;
+let lpD = null, lpSeq = 0, lpSym = "XAUUSD", lpC, lpS, lpE1, lpE2, lpE3;
 async function lpChart() {
   try {
-    const d = await api(`chart?symbol=${encodeURIComponent(lpSym)}&tf=H1&n=300`);
+    const my = ++lpSeq, d = await api(`chart?symbol=${encodeURIComponent(lpSym)}&tf=H1&n=300`);
+    if (my !== lpSeq) return;
+    const lb = LIVE.on() && LIVE.bars[d.symbol + ":H1"]; if (lb) LIVE.merge(d, lb);
+    lpD = d; LIVE.sync();
     if (!lpC) {
       lpC = mkChart($("lp-chart"));
       lpS = lpC.addCandlestickSeries({upColor: "#3ddc84", downColor: "#ff4d4d", borderVisible: false, wickUpColor: "#3ddc84", wickDownColor: "#ff4d4d"});
@@ -233,6 +254,13 @@ async function lpChart() {
     $("lp-cs").innerHTML = `posisi strategi: ${posTag(d.position)}`;
   } catch (e) { $("lp-cs").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
+LIVE.page.LP = () => lpD ? [[lpD.symbol, "H1"]] : [];
+LIVE.onBar.push((s, tf, b) => {
+  if (current !== "LP" || !lpD || lpD.symbol !== s || tf !== "H1") return;
+  const last = lpD.candles.at(-1)[0], r = LIVE.merge(lpD, b);
+  if (!r) return lpChart();
+  LIVE.push(lpD, last, lpS, [[lpE1, lpD.ema_fast], [lpE2, lpD.ema_slow], [lpE3, lpD.ema_trend]]);
+});
 const posTag = p => p > 0 ? '<span class="tag L">LONG</span>' : p < 0 ? '<span class="tag S">SHORT</span>' : '<span class="tag">FLAT</span>';
 function weiTable(el, rows) {
   tbl(el, [{h: "Pasar", f: r => `<span class="amb">${esc(r.name)}</span>`, v: r => r.name}, {h: "Terakhir", f: r => r.error ? "—" : `<span class="wh">${num(r.last, 2)}</span>`},
@@ -275,7 +303,7 @@ async function LP(arg, first) {
 }
 
 // ============================================================ GRAFIK
-let G = {}, gTimer;
+let G = {};
 $("g-tf").innerHTML = TFS.map(t => `<button data-tf="${t}" class="${t === "H1" ? "on" : ""}">${t}</button>`).join("");
 let gTF = "H1";
 document.querySelectorAll("#g-tf button").forEach(b => b.onclick = () => { gTF = b.dataset.tf; segTF(); gp(true); });
@@ -296,6 +324,7 @@ function gpInit() {
   G.bu = L("#5c6bc0", 1, 2); G.bm = L("#3949ab", 1, 1); G.bd = L("#5c6bc0", 1, 2); G.vw = L("#ffee58", 1);
   G.v = G.c.addHistogramSeries({priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false, priceLineVisible: false});
   G.c.priceScale("vol").applyOptions({scaleMargins: {top: .86, bottom: 0}});
+  G.draw = DRAW.lwc(DRAW.pad("GP", $("g-draw")), $("g-main"), G.c, G.cs);
   G.l = mkChart($("g-lowc"), {timeScale: {visible: false}});
   G.l1 = G.l.addLineSeries({color: "#ffa500", lineWidth: 1, priceLineVisible: false});
   G.l2 = G.l.addLineSeries({color: "#4fc3f7", lineWidth: 1, priceLineVisible: false, lastValueVisible: false});
@@ -306,6 +335,7 @@ function gpInit() {
 const ln = a => (a || []).filter(p => p[1] != null).map(p => ({time: p[0], value: p[1]}));
 function gpDraw(keep) {
   const d = G.d; if (!d) return;
+  G.draw(d);
   G.cs.setData(d.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
   G.v.setData(d.candles.map(c => ({time: c[0], value: c[5], color: c[4] >= c[1] ? "#0f3d22" : "#4a1212"})));
   const on = id => $(id).checked;
@@ -326,28 +356,57 @@ function gpDraw(keep) {
   if (low === "ATR") G.l1.setData(ln(d.atr));
   if (!keep) G.c.timeScale().setVisibleLogicalRange({from: d.candles.length - 220, to: d.candles.length + 6});
 }
-async function gp(reset, keep) {
+let gSeq = 0, gManual = 0;
+async function gp(reset, keep, auto) {               // auto = penyegaran berkala: pakai permintaan terakhir, bukan isi kotak
   if (!G.c) gpInit();
-  const sym = ($("g-sym").value.trim() || $("g-sym").dataset.prev || "XAUUSD").toUpperCase();   // kotak bisa kosong sementara saat diketik
+  if (auto && (!G.req || gManual)) return;           // jangan menyalip permintaan pengguna
+  const my = ++gSeq;
+  if (!auto) gManual = my;
+  const sym = auto ? G.req.sym : ($("g-sym").value.trim() || $("g-sym").dataset.prev || "XAUUSD").toUpperCase();   // kotak bisa kosong sementara saat diketik
   try {
-    const d = await api(`chart?symbol=${encodeURIComponent(sym)}&tf=${gTF}&n=1200&fast=${$("g-f").value}&slow=${$("g-s").value}&trend=${$("g-t").value}&sig=${$("g-sigk").value}`);
-    G.d = d; gpDraw(keep && !reset);
-    $("g-src").textContent = `${d.source} · UTC`;
-    gpSide(sym, d);
+    const req = auto ? G.req : {sym, tf: gTF, p: [$("g-f").value, $("g-s").value, $("g-t").value], sig: $("g-sigk").value};
+    const d = await api(`chart?symbol=${encodeURIComponent(sym)}&tf=${req.tf}&n=1200&fast=${req.p[0]}&slow=${req.p[1]}&trend=${req.p[2]}&sig=${req.sig}`);
+    if (my !== gSeq) return;                         // sudah ada permintaan yang lebih baru
+    const lb = LIVE.on() && LIVE.bars[`${d.symbol}:${d.tf}`]; if (lb) LIVE.merge(d, lb, req.p.map(Number));   // stream lebih baru
+    G.req = req; G.d = d; gpDraw(keep && !reset);
+    if (!auto) G.mErr = false;
+    if (!G.mErr) $("g-src").textContent = `${d.source} · UTC`;
+    LIVE.sync();
+    if (!auto || Date.now() - (G.side || 0) > 15000) { G.side = Date.now(); gpSide(sym, d); }
   } catch (e) {
+    if (my !== gSeq) return;
+    if (!auto) G.mErr = true;
     $("g-src").innerHTML = `<span class="err">GAGAL memuat ${esc(sym)} ${esc(gTF)}: ${esc(e.message)}</span>`;
-    toast(`Grafik ${sym} ${gTF}: ${e.message}`);
-  }
+    if (!auto) toast(`Grafik ${sym} ${gTF}: ${e.message}`);
+  } finally { if (gManual === my) gManual = 0; }
 }
-async function gpSide(sym, d) {
-  const c = d.candles, last = c.at(-1), atr = d.atr.at(-1)?.[1], rsi = d.rsi.at(-1)?.[1];
-  const w = WL.find(r => r.symbol === sym);
-  $("g-qh").textContent = sym;
+function gpQuote(sym, d) {
+  const last = d.candles.at(-1), r = WL.find(r => r.symbol === sym), lq = LIVE.on() && LIVE.quotes[sym];
+  const w = lq ? {...r, bid: lq.bid, ask: lq.ask, spread: lq.ask - lq.bid} : r;
   $("g-quote").innerHTML = `<tbody>
     <tr><td class="amb">Bid / Ask</td><td class="wh">${w ? px(w.bid) + " / " + px(w.ask) : px(last[4])}</td></tr>
     <tr><td class="amb">Spread</td><td>${w ? num(w.spread, dig(w.ask)) : "—"}</td></tr>
-    <tr><td class="amb">Hari ini</td><td>${w ? sgn(w.chg_pct, 2, "%") : "—"}</td></tr>
+    <tr><td class="amb">Hari ini</td><td>${w && w.chg_pct != null ? sgn(w.chg_pct, 2, "%") : "—"}</td></tr>
     <tr><td class="amb">Bar O/H/L/C</td><td>${px(last[1])} ${px(last[2])}<br>${px(last[3])} ${px(last[4])}</td></tr></tbody>`;
+  return w;
+}
+LIVE.page.GP = () => G.d ? [[G.d.symbol, G.d.tf]] : [];
+LIVE.onBar.push((s, tf, b) => {
+  const d = G.d;
+  if (current !== "GP" || !d || d.symbol !== s || d.tf !== tf || !d.source.startsWith("MT5")) return;
+  const last = d.candles.at(-1)[0], r = LIVE.merge(d, b, G.req.p.map(Number));
+  if (!r) return gp(false, true, true);              // ada candle terlewat: muat ulang
+  const ema = $("g-ema").checked;
+  LIVE.push(d, last, G.cs, ema ? [[G.e1, d.ema_fast], [G.e2, d.ema_slow], [G.e3, d.ema_trend]] : []);
+  d.candles.forEach(c => { if (c[0] >= last) G.v.update({time: c[0], value: c[5], color: c[4] >= c[1] ? "#0f3d22" : "#4a1212"}); });
+  gpQuote(s, d);
+  if (r.added) { G.draw(d); gp(false, true, true); }  // candle baru: indikator & tanda langsung dihitung ulang
+});
+every("GP", () => LIVE.on() && G.d && G.d.source.startsWith("MT5") ? 2000 : 15000, () => gp(false, true, true));
+async function gpSide(sym, d) {
+  const c = d.candles, last = c.at(-1), atr = d.atr.at(-1)?.[1], rsi = d.rsi.at(-1)?.[1];
+  const w = gpQuote(sym, d);
+  $("g-qh").textContent = sym;
   const lastSig = d.markers.at(-1);
   $("g-strat").innerHTML = `<tbody><tr><td class="amb">Sinyal</td><td class="wh">${esc(d.signal_name)}</td></tr>
     <tr><td class="amb">Posisi sekarang</td><td>${posTag(d.position)}</td></tr>
@@ -371,7 +430,6 @@ function GP(arg, first) {
   if (arg.sym) $("g-sym").value = arg.sym;
   if (arg.tf) { gTF = arg.tf; segTF(); }
   gp(true);
-  clearInterval(gTimer); gTimer = setInterval(() => current === "GP" && gp(false, true), 15000);
 }
 
 // ============================================================ SCAN / MOV / WEI
@@ -384,12 +442,17 @@ document.querySelectorAll("#s-tfs button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#s-tfs button").forEach(x => x.classList.toggle("on", sTfs.includes(x.dataset.tf)));
 });
 $("s-mw").onclick = async () => { await loadSymbols(); if (SYMS) $("s-syms").value = SYMS.market_watch.join(","); };
-async function SCAN() {
-  busy($("s-tab"));
+let scanReq = "", scanSeq = 0;
+async function SCAN(quiet) {
+  quiet = quiet === true;
+  if (quiet && (!scanReq || SCANROWS.length > 60)) return;   // daftar besar: hanya lewat tombol
+  if (!quiet) { busy($("s-tab")); scanReq = `scan?symbols=${encodeURIComponent($("s-syms").value)}&tfs=${sTfs.join(",")}`; }
+  const my = ++scanSeq;
   try {
-    SCANROWS = await api(`scan?symbols=${encodeURIComponent($("s-syms").value)}&tfs=${sTfs.join(",")}`);
-    scanDraw();
-  } catch (e) { fail($("s-tab"), e); }
+    const rows = await api(scanReq);
+    if (my !== scanSeq || (quiet && pointerDown)) return;
+    SCANROWS = rows; scanDraw();
+  } catch (e) { if (!quiet) fail($("s-tab"), e); }
 }
 function scanDraw() {
   const k = $("s-flt").value;
@@ -437,8 +500,9 @@ $("s-all").onclick = async () => {
   await loadSymbols();
   if (SYMS) $("s-syms").value = SYMS.market_watch.join(",");
   $("s-flt").value = "entry"; SCAN();
-};async function MOV() {
-  busy($("m-tiles"));
+};
+async function MOV(quiet) {
+  if (quiet !== true) busy($("m-tiles"));
   try {
     const m = await api("movers");
     const s = [...m].sort((a, b) => b.chg_pct - a.chg_pct);
@@ -449,7 +513,7 @@ $("s-all").onclick = async () => {
       {h: "Range hari ini %", f: r => num(r.range_pct, 2), v: r => r.range_pct}, {h: "Volatilitas 20H %", f: r => num(r.vol20, 2), v: r => r.vol20}], s, {click: r => go("GP", {sym: r.symbol})});
   } catch (e) { fail($("m-tiles"), e); }
 }
-async function WEI() { busy($("w-tab")); try { WEIDATA = await api("global"); weiTable($("w-tab"), WEIDATA); tape(); } catch (e) { fail($("w-tab"), e); } }
+async function WEI(quiet) { if (quiet !== true) busy($("w-tab")); try { WEIDATA = await api("global"); weiTable($("w-tab"), WEIDATA); tape(); } catch (e) { fail($("w-tab"), e); } }
 
 // ============================================================ BERITA / ECO / MAKRO / EQ
 let NEWS = [], nSrc = "";
@@ -700,10 +764,15 @@ $("al-perm").onclick = () => "Notification" in window && Notification.requestPer
 function ALRT() { pollAlerts(); }
 
 // ============================================================ AKUN MT5
-async function ACCT() {
-  busy($("ac-out"));
+async function ACCT(quiet) {
+  if (quiet !== true) busy($("ac-out"));
   try {
     const a = await api("account?days=90");
+    if (quiet === true && pointerDown) return;
+    keepView($("ac-out"), () => acctDraw(a));
+  } catch (e) { fail($("ac-out"), e); }
+}
+function acctDraw(a) {
     if (!a.connected) return $("ac-out").innerHTML = `<p class="err">MT5 tidak tersambung: ${esc(a.error)}</p>`;
     const closed = {};
     a.deals.filter(d => d.type <= 1).forEach(d => { const p = closed[d.position] ||= {sym: d.symbol, pnl: 0, out: false, t: d.time}; p.pnl += d.profit + d.commission + d.swap + (d.fee || 0); if (d.entry) { p.out = true; p.t = d.time; } });
@@ -719,7 +788,6 @@ async function ACCT() {
     tbl($("ac-deals"), [{h: "Waktu", f: d => dt(d.time), v: d => d.time}, {h: "Tiket", f: d => d.ticket}, {h: "Simbol", f: d => `<span class="amb">${esc(d.symbol)}</span>`, v: d => d.symbol},
       {h: "Jenis", f: d => esc(TY[d.type] ?? d.type)}, {h: "In/Out", f: d => d.entry === 0 ? "IN" : d.entry === 1 ? "OUT" : esc(d.entry)}, {h: "Lot", f: d => num(d.lot)},
       {h: "Harga", f: d => px(d.price)}, {h: "Profit", f: d => sgn(d.profit), v: d => d.profit}, {h: "Komisi+swap", f: d => sgn(d.commission + d.swap + (d.fee || 0))}], a.deals.slice().reverse());
-  } catch (e) { fail($("ac-out"), e); }
 }
 
 // ============================================================ PAPER
@@ -727,7 +795,7 @@ function paperDraw(s) {
   const st = s.stats;
   $("p-out").innerHTML = kpis([["Ekuitas", "$" + num(s.equity)], ["Saldo", "$" + num(s.balance)], ["Floating", sgn(s.floating)], ["Trade selesai", st.n || 0],
     ["Winrate", st.winrate == null ? "—" : num(st.winrate * 100, 1) + "%"], ["Profit factor", num(st.pf)], ["Net", sgn(st.net)]]) +
-    `<div class="pn"><div class="ph"><h3>Posisi terbuka</h3><span class="sub">diperbarui tiap 5 dtk · SL/TP dicek otomatis</span></div><div class="pb flush"><table id="p-pos"></table></div></div>
+    `<div class="pn"><div class="ph"><h3>Posisi terbuka</h3><span class="sub">diperbarui tiap detik · SL/TP dicek otomatis</span></div><div class="pb flush"><table id="p-pos"></table></div></div>
      <div class="pn"><div class="ph"><h3>Riwayat</h3></div><div class="pb flush scroll"><table id="p-hist"></table></div></div>`;
   tbl($("p-pos"), [{h: "#", f: p => p.id}, {h: "Simbol", f: p => `<span class="amb">${esc(p.symbol)}</span>`}, {h: "Arah", f: p => p.side > 0 ? '<span class="up">BUY</span>' : '<span class="dn">SELL</span>'},
     {h: "Lot", f: p => num(p.lot)}, {h: "Entry", f: p => px(p.entry)}, {h: "Harga", f: p => `<span class="wh">${px(p.price)}</span>`}, {h: "SL", f: p => p.sl ? px(p.sl) : "—"}, {h: "TP", f: p => p.tp ? px(p.tp) : "—"},
@@ -736,7 +804,7 @@ function paperDraw(s) {
   tbl($("p-hist"), [{h: "Ditutup", f: h => dt(h.closed), v: h => h.closed}, {h: "Simbol", f: h => esc(h.symbol)}, {h: "Arah", f: h => h.side > 0 ? "BUY" : "SELL"}, {h: "Lot", f: h => num(h.lot)},
     {h: "Entry", f: h => px(h.entry)}, {h: "Exit", f: h => px(h.exit)}, {h: "Alasan", f: h => esc(h.reason)}, {h: "P/L $", f: h => sgn(h.pnl), v: h => h.pnl}], s.history.slice().reverse());
 }
-async function PT() { try { paperDraw(await api("paper")); } catch (e) { fail($("p-out"), e); } }
+async function PT() { try { const s = await api("paper"); if (!pointerDown) keepView($("p-out"), () => paperDraw(s)); } catch (e) { fail($("p-out"), e); } }
 const openP = side => async () => {
   try { paperDraw(await api("paper/open", {symbol: $("p-sym").value.trim().toUpperCase(), side, lot: +$("p-lot").value, sl: $("p-sl").value ? +$("p-sl").value : null, tp: $("p-tp").value ? +$("p-tp").value : null})); }
   catch (e) { toast(e.message); }
@@ -780,7 +848,7 @@ $("j-imp").onclick = async () => { busy($("j-out")); try { journalDraw(await api
 
 // ============================================================ mulai
 const LOAD = {LP, GP, SCAN: (a, f) => (f || a.reload) && SCAN(), MOV: (a, f) => (f || a.reload) && MOV(), WEI: (a, f) => (f || a.reload) && WEI(),
-  TOP: (a, f) => (f || a.reload) && TOP(), ECO: (a, f) => (f || a.reload) && ECO(), ECST: (a, f) => f && ECST(), EQ, BT, OPT, SEAS, RISK, LOT, ALRT, ACCT, PT, JRNL};
+  TOP: (a, f) => (f || a.reload) && TOP(), ECO: (a, f) => (f || a.reload) && ECO(), ECST: (a, f) => f && ECST(), EQ, BT, OPT, SEAS, RISK, LOT, ALRT, ACCT: () => ACCT(), PT, JRNL};
 (async () => {
   await status();
   await pollWatch();
@@ -789,9 +857,15 @@ const LOAD = {LP, GP, SCAN: (a, f) => (f || a.reload) && SCAN(), MOV: (a, f) => 
   try { p = location.hash.slice(1).toUpperCase() || localStorage.getItem("qlt-page") || "LP"; } catch (e) {}
   go($(p) ? p : "LP");
 })();
-setInterval(pollWatch, 4000);
+setInterval(() => document.hidden || pollWatch(), 10000);   // harga di antaranya lewat LIVE
 setInterval(() => current === "LP" && LP({}, false), 60000);
-setInterval(() => current === "PT" && PT(), 5000);
-setInterval(pollAlerts, 15000);
+every("PT", 1000, PT);
+every("ACCT", 2000, () => ACCT(true));
+every("SCAN", 15000, () => SCAN(true));
+every("MOV", 60000, () => MOV(true));
+every("WEI", 120000, () => WEI(true));
+every("LP", 15000, async () => { const s = await api("scan?symbols=XAUUSD,BTCUSD,ETHUSD,XAGUSD,EURUSD,US500"); if (!pointerDown) sigTable($("lp-sig"), s.filter(r => r.tf === "H4")); });
+every("LP", 30000, lpChart);
+setInterval(pollAlerts, 5000);
 setInterval(status, 60000);
 setInterval(() => { if (current === "LP" && CAL.length) $("lp-next").innerHTML = nextEvent(); }, 30000);

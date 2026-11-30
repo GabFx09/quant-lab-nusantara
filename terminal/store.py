@@ -1,4 +1,5 @@
 """Jurnal trading & akun paper trading lokal (SQLite). Paper trading hanya simulasi — tidak ada order ke broker."""
+import json
 import sqlite3
 import threading
 import time
@@ -70,6 +71,24 @@ def pnl_stats(p):
             "expectancy": f(p.mean()), "max_dd": f((cum - np.maximum.accumulate(np.r_[0, cum])[1:]).min()),
             "t": f(p.mean() / p.std() * np.sqrt(len(p))) if len(p) > 2 and p.std() > 0 else None,
             "curve": [f(x) for x in cum]}
+
+
+# ------------------------------------------------------------------ gambar di grafik
+def drawings_get(symbol):
+    v, pip = kv_get("draw:" + symbol), kv_get("pip:" + symbol)
+    return {"items": json.loads(v) if v else None, "pip": float(pip) if pip else None}
+
+
+def drawings_set(symbol, items, pip=None):
+    if not isinstance(items, list) or len(items) > 1000 or not all(isinstance(x, dict) for x in items):
+        raise ValueError("Daftar gambar tidak valid")
+    if pip is not None:
+        pip = float(pip)
+        if not 0 < pip < 1e6:
+            raise ValueError("Ukuran pip tidak valid")
+        kv_set("pip:" + symbol, repr(pip))
+    kv_set("draw:" + symbol, json.dumps(items))
+    return {"n": len(items)}
 
 
 # ------------------------------------------------------------------ paper trading
@@ -211,8 +230,8 @@ def alerts_check():
                 continue
             try:
                 if a["kind"] == "signal":
-                    d, _ = data.rates(a["symbol"], a["tf"], 600)
-                    pos = int(quant.pos_ema_cross(d)[-1])
+                    pos = data.cached(("alertsig", a["symbol"], a["tf"]), 20, lambda: int(
+                        quant.pos_ema_cross(data.rates(a["symbol"], a["tf"], 600)[0])[-1]))
                     a["current"] = pos
                     if a["last_pos"] is None:
                         c.execute("UPDATE alerts SET last_pos=? WHERE id=?", (pos, a["id"]))

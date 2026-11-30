@@ -1,19 +1,25 @@
 "use strict";
 // ============================================================ DEEP — DeepChart (footprint order flow, canvas)
-const DP = {d: null, barW: 74, off: 0, drag: null, timer: null, hover: null};
+const DP = {d: null, barW: 74, off: 0, drag: null, hover: null};
 const DPC = {bg: "#0a0a0a", grid: "#161616", text: "#cfcfcf", dim: "#6e6e6e", up: "#3ddc84", dn: "#ff4d4d", amber: "#ffa500", poc: "#ffd400", va: "rgba(255,165,0,.06)"};
 
-async function dpLoad(keep) {
+let dpSeq = 0, dpManual = 0;
+async function dpLoad(keep) {                        // keep = penyegaran berkala: pakai permintaan terakhir
+  if (keep && (!DP.req || dpManual)) return;
+  const my = ++dpSeq;
+  if (!keep) dpManual = my;
   const sym = ($("dp-sym").value.trim() || $("dp-sym").dataset.prev || "XAUUSD").toUpperCase();
-  const q = `deep?symbol=${encodeURIComponent(sym)}&tf=${$("dp-tf").value}&hours=${$("dp-h").value}${$("dp-step").value ? "&step=" + encodeURIComponent($("dp-step").value) : ""}`;
+  const q = keep ? DP.req : `deep?symbol=${encodeURIComponent(sym)}&tf=${$("dp-tf").value}&hours=${$("dp-h").value}${$("dp-step").value ? "&step=" + encodeURIComponent($("dp-step").value) : ""}`;
   try {
     const d = await api(q);
+    if (my !== dpSeq) return;
     if (!keep) DP.off = 0;
-    DP.d = d;
+    DP.req = q; DP.d = d; LIVE.sync();
     $("dp-title").textContent = `${d.symbol} · ${d.tf_min}m · level ${d.step}`;
     $("dp-info").textContent = `${d.bars.length} bar · ${num(d.stats.ticks, 0)} tick · update ${new Date(d.stats.last_t).toLocaleTimeString("id-ID")}`;
     dpStats(d); dpTape(d); dpDraw();
-  } catch (e) { $("dp-info").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  } catch (e) { if (my === dpSeq) $("dp-info").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  finally { if (dpManual === my) dpManual = 0; }
 }
 
 function dpStats(d) {
@@ -136,7 +142,23 @@ function dpDraw() {
     g.fillStyle = "#000"; g.textAlign = "left"; g.font = "10px Consolas, monospace"; g.fillText(`${label} ${num(p, dg)}`, plotW + PROF + 3, y); };
   hline(d.vah, "#8a6d2a", "VAH", [2, 3]); hline(d.val, "#8a6d2a", "VAL", [2, 3]); hline(d.poc, DPC.poc, "POC", [6, 3]);
   if (DP.off === 0) hline(d.stats.last, d.bars.at(-1).c >= d.bars.at(-1).o ? DPC.up : DPC.dn, "", []);
-  DP.geo = {bw, start, vis, plotW, PROF, Y, hi, step, rowH, TOP, H, BOT};
+  DP.geo = {bw, start, vis, plotW, PROF, Y, hi, lo, step, rowH, TOP, H, BOT};
+  if (DP.draw) {
+    DP.draw.sync(d.symbol, bars.map(b => b.t), dg);
+    g.save(); g.beginPath(); g.rect(0, 0, plotW, H - BOT); g.clip(); DP.draw.paint(g); g.restore();
+  }
+}
+// alat gambar: harga p ada di tengah barisnya, sama dengan label sumbu & garis harga
+function dpDrawInit() {
+  const cv = $("dp-cv"), q = () => DP.geo; let raf = 0;
+  DP.draw = DRAW.canvas(DRAW.pad("DEEP", $("dp-draw")), {host: cv.parentNode, minBars: 3,
+    W: () => q() ? q().plotW : 0, H: () => q() ? q().H - q().BOT : 0,
+    k: () => q() ? [(0.5 - q().start) * q().bw, q().bw] : null,
+    p2y: p => q().TOP + (q().hi - p) / q().step * q().rowH + q().rowH / 2,
+    y2p: y => q().hi - (y - q().TOP - q().rowH / 2) / q().rowH * q().step,
+    risk: () => { const b = DP.d.bars.slice(-14); return Math.min(2 * b.reduce((a, x) => a + x.h - x.l, 0) / b.length, (q().hi - q().lo) * .2) || q().step; },
+    redraw: () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (current === "DEEP") dpDraw(); }); },
+    setCursor: c => { cv.style.cursor = c || "crosshair"; }});
 }
 
 // interaksi: zoom, geser, tooltip
@@ -167,10 +189,25 @@ function dpDraw() {
 
 function DEEP(arg) {
   if (arg.sym) $("dp-sym").value = arg.sym;
+  if (!DP.draw) dpDrawInit();
   dpLoad();
-  clearInterval(DP.timer);
-  DP.timer = setInterval(() => { if (current === "DEEP" && $("dp-auto").checked && !DP.drag) dpLoad(true); }, 5000);
 }
+// footprint dihitung ulang tiap ~1 detik (lebih jarang bila jendela data berat); harga bergerak per tick
+let dpCost = 0;
+every("DEEP", () => Math.max(1000, dpCost * 4), async () => {
+  if (!$("dp-auto").checked || DP.drag) return;
+  const t = performance.now(); await dpLoad(true); dpCost = performance.now() - t;
+});
+LIVE.page.DEEP = () => DP.d ? [[DP.d.symbol, "M5"]] : [];
+let dpRaf = 0;
+LIVE.onQuote.push((s, q) => {
+  const d = DP.d;
+  if (current !== "DEEP" || !d || d.symbol !== s || !$("dp-auto").checked || !d.bars.length) return;
+  const b = d.bars.at(-1), t = q.t / 1000;
+  d.stats.last = q.bid;
+  if (t >= b.t && t < b.t + d.tf_min * 60) { b.c = q.bid; b.h = Math.max(b.h, q.bid); b.l = Math.min(b.l, q.bid); }
+  if (!dpRaf) dpRaf = requestAnimationFrame(() => { dpRaf = 0; if (current === "DEEP") dpDraw(); });
+});
 LOAD.DEEP = DEEP;
 
 // ============================================================ FWD — forward test EMA smart (tanpa order)

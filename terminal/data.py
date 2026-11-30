@@ -176,9 +176,6 @@ def _yahoo_rates(ticker, tf, n):
 def rates(symbol, tf="H1", n=1500):
     """OHLC terbaru. Urutan sumber: MT5 -> Binance -> Yahoo. Mengembalikan (DataFrame, nama_sumber)."""
     def load():
-        d = _mt5_rates(symbol, tf, n)
-        if d is not None:
-            return d, "MT5 Exness"
         d = _binance_rates(symbol, tf, n)
         if d is not None:
             return d, "Binance"
@@ -186,7 +183,12 @@ def rates(symbol, tf="H1", n=1500):
         if d is not None:
             return d, "Yahoo Finance (tidak resmi, bisa tertunda)"
         raise ValueError(f"Data {symbol} {tf} tidak tersedia")
-    return cached(("rates", symbol, tf, n), 20 if n <= 2000 else 300, load)
+    def mt5_first():
+        d = _mt5_rates(symbol, tf, n)
+        return (d, "MT5 Exness") if d is not None else None
+    # MT5 lokal murah dibaca (realtime); Binance/Yahoo tetap disimpan 20 detik
+    hit = cached(("rates_mt5", symbol, tf, n), 1 if n <= 2000 else 300, mt5_first)
+    return hit or cached(("rates", symbol, tf, n), 20 if n <= 2000 else 300, load)
 
 
 def quote(symbol):

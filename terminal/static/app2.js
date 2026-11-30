@@ -138,47 +138,77 @@ async function PORT(arg, first) {
 
 // ============================================================ MULTI — 4 grafik
 const MU = [["XAUUSD", "H1"], ["BTCUSD", "H4"], ["ETHUSD", "H4"], ["EURUSD", "H1"]];
-let muCharts = [], muTimer;
+let muCharts = [], muSeq = 0, muManual = 0;
 function muInit() {
   try { const sv = JSON.parse(localStorage.getItem("qlt-multi") || "null"); if (Array.isArray(sv) && sv.length === 4) sv.forEach((x, i) => { MU[i] = x; }); } catch (e) {}
   $("mu-ctl").innerHTML = MU.map(([s, t], i) => `<input class="sym" id="mu-s${i}" value="${esc(s)}" list="symlist" style="width:80px"><select id="mu-t${i}">${TFS.map(x => `<option ${x === t ? "selected" : ""}>${x}</option>`).join("")}</select>`).join(" ");
   $("mu-grid").innerHTML = MU.map((_, i) => `<div class="pn"><div class="ph"><h3 id="mu-h${i}" title="klik dua kali untuk grafik penuh" style="cursor:pointer"></h3><span class="sub" id="mu-p${i}"></span><span class="code">GP</span></div><div class="pb flush"><div id="mu-c${i}" class="chart mid" style="height:340px"></div></div></div>`).join("");
+  const pad = DRAW.pad("MULTI", $("mu-draw"));
   muCharts = MU.map((_, i) => {
     const c = mkChart($("mu-c" + i));
     const L = (color, w) => c.addLineSeries({color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false});
-    return {c, k: c.addCandlestickSeries({upColor: "#3ddc84", downColor: "#ff4d4d", borderVisible: false, wickUpColor: "#3ddc84", wickDownColor: "#ff4d4d"}),
+    const k = c.addCandlestickSeries({upColor: "#3ddc84", downColor: "#ff4d4d", borderVisible: false, wickUpColor: "#3ddc84", wickDownColor: "#ff4d4d"});
+    return {c, k, draw: DRAW.lwc(pad, $("mu-c" + i), c, k),
       e1: L("#4fc3f7", 1), e2: L("#ffa500", 1), e3: L("#c77dff", 2), key: ""};
   });
   MU.forEach((_, i) => { $("mu-h" + i).ondblclick = () => go("GP", {sym: $("mu-s" + i).value.trim().toUpperCase(), tf: $("mu-t" + i).value}); });
 }
-async function muLoad() {
-  MU.forEach((_, i) => { MU[i] = [$("mu-s" + i).value.trim().toUpperCase(), $("mu-t" + i).value]; });
-  try { localStorage.setItem("qlt-multi", JSON.stringify(MU)); } catch (e) {}
+async function muLoad(auto) {                        // auto = penyegaran berkala: jangan membaca kotak yang sedang diketik
+  if (auto !== true) {
+    MU.forEach((_, i) => { const el = $("mu-s" + i); MU[i] = [(el.value.trim() || el.dataset.prev || MU[i][0]).toUpperCase(), $("mu-t" + i).value]; });
+    try { localStorage.setItem("qlt-multi", JSON.stringify(MU)); } catch (e) {}
+  }
+  if (auto === true && muManual) return;
+  const my = ++muSeq;
+  if (auto !== true) muManual = my;
   await Promise.all(MU.map(async ([s, t], i) => {
     const m = muCharts[i];
     try {
       const d = await api(`chart?symbol=${encodeURIComponent(s)}&tf=${t}&n=300`);
+      if (my !== muSeq) return;
+      const lb = LIVE.on() && LIVE.bars[`${d.symbol}:${d.tf}`]; if (lb) LIVE.merge(d, lb);
+      m.d = d;
+      m.draw(d);
       m.k.setData(d.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
       m.e1.setData(ln(d.ema_fast)); m.e2.setData(ln(d.ema_slow)); m.e3.setData(ln(d.ema_trend));
       const p = dig(d.candles.at(-1)[4]);
       m.k.applyOptions({priceFormat: {type: "price", precision: p, minMove: 1 / 10 ** p}});
       if (m.key !== s + t) { m.c.timeScale().fitContent(); m.key = s + t; }
-      const last = d.candles.at(-1)[4], prev = d.candles.at(-2)[4];
-      $("mu-h" + i).innerHTML = `${esc(s)} ${esc(t)} <span class="wh">${px(last)}</span>`;
-      $("mu-p" + i).innerHTML = `${sgn((last / prev - 1) * 100, 2, "%")} bar ini · ${posTag(d.position)}`;
+      muHead(i);
     } catch (e) { $("mu-p" + i).innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   }));
+  if (muManual === my) muManual = 0;
+  LIVE.sync();
 }
-$("mu-go").onclick = muLoad;
+function muHead(i) {
+  const d = muCharts[i].d, last = d.candles.at(-1)[4], prev = d.candles.at(-2)[4];
+  $("mu-h" + i).innerHTML = `${esc(d.symbol)} ${esc(d.tf)} <span class="wh">${px(last)}</span>`;
+  $("mu-p" + i).innerHTML = `${sgn((last / prev - 1) * 100, 2, "%")} bar ini · ${posTag(d.position)}`;
+}
+LIVE.page.MULTI = () => muCharts.map(m => m.d && [m.d.symbol, m.d.tf]);
+LIVE.onBar.push((s, tf, b) => {
+  if (current !== "MULTI") return;
+  muCharts.forEach((m, i) => {
+    const d = m.d;
+    if (!d || d.symbol !== s || d.tf !== tf || !d.source.startsWith("MT5")) return;
+    const last = d.candles.at(-1)[0], r = LIVE.merge(d, b);
+    if (!r) return void muLoad(true);
+    LIVE.push(d, last, m.k, [[m.e1, d.ema_fast], [m.e2, d.ema_slow], [m.e3, d.ema_trend]]);
+    if (r.added) m.draw(d);
+    muHead(i);
+  });
+});
+every("MULTI", () => LIVE.on() ? 15000 : 30000, () => muLoad(true));
+$("mu-go").onclick = () => muLoad();
 function MULTI(arg, first) {
   if (first) muInit();
   muLoad();
-  clearInterval(muTimer); muTimer = setInterval(() => current === "MULTI" && muLoad(), 30000);
 }
 
 // ============================================================ CS — kekuatan mata uang
-async function CS() {
-  busy($("cs-out"));
+every("CS", 60000, () => CS(true));
+async function CS(quiet) {
+  if (quiet !== true) busy($("cs-out"));
   try {
     const r = await api("cs");
     const per = [["1", "1 hari"], ["5", "5 hari"], ["20", "20 hari"]];
