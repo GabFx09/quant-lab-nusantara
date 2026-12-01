@@ -1,12 +1,15 @@
 """Quant Lab Terminal — server lokal (hanya 127.0.0.1). Jalankan: python -m terminal.server"""
+import faulthandler
 import http.client
 import json
+import logging
+import logging.handlers
 import math
 import mimetypes
 import socket
 import sys
 import threading
-import traceback
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +20,9 @@ from . import data, deep, feeds, forward, live, notify, perf, quant, store
 HOST, PORT = "127.0.0.1", 8765
 PORT_TRIES = 20   # port dipakai aplikasi lain -> coba port berikutnya
 PORT_FILE = Path(__file__).resolve().parent.parent / "data_cache" / "terminal_port.txt"
+LOG_FILE = PORT_FILE.with_name("terminal.log")      # kapan server mulai/berhenti dan galatnya
 STATIC = Path(__file__).resolve().parent / "static"
+log = logging.getLogger("quantlab")
 
 
 def _clean(x):
@@ -255,8 +260,12 @@ class H(BaseHTTPRequestHandler):
             self._send(200, fn(*args))
         except KeyError as e:
             self._send(404, {"error": f"tidak ditemukan: {e}"})
+        except OSError as e:                   # browser memutus, atau MT5/internet gagal
+            log.warning("%s: %r", self.path.split("?")[0], e)
+            if not isinstance(e, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+                self._send(400, {"error": str(e)})
         except Exception as e:
-            traceback.print_exc()
+            log.exception("galat %s", self.path.split("?")[0])
             self._send(400, {"error": str(e)})
 
     def _stream(self, q):
@@ -301,6 +310,11 @@ class H(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False   # di Windows mencegah 2 server di port yang sama
     daemon_threads = True
+    request_queue_size = 128      # bawaan 5: saat server sibuk sebentar saja koneksi ditolak (seolah server mati)
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            log.exception("galat koneksi")
 
     def server_bind(self):
         # Windows: tanpa ini server lain (mis. `python -m http.server`) bisa ikut menempel di port kita
@@ -321,6 +335,8 @@ def _is_ours(port):
     c = http.client.HTTPConnection(HOST, port, timeout=3)
     try:
         c.connect()
+    except TimeoutError:
+        return _saved_port() == port
     except OSError:
         return False
     try:
@@ -346,6 +362,50 @@ def _already(port):
         webbrowser.open(f"http://{HOST}:{port}/")
 
 
+def _listening(port):
+    try:
+        socket.create_connection((HOST, port), timeout=3).close()
+        return True
+    except TimeoutError:
+        return True
+    except OSError:
+        return False
+
+
+def _bind(p):
+    """Server di port p, atau None bila port dipakai. Sisa koneksi server yang baru mati ditunggu sebentar."""
+    for _ in range(10):
+        try:
+            return Server((HOST, p), H)
+        except OSError:
+            if _listening(p):
+                return None
+            time.sleep(1)
+
+
+def _log_start():
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        h = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=500_000, backupCount=1, encoding="utf-8", delay=True)
+        h.setFormatter(logging.Formatter("%(asctime)s [%(process)d] %(message)s"))
+        log.addHandler(h)
+        faulthandler.enable(open(LOG_FILE.with_name("terminal_crash.log"), "a"))     # crash di pustaka C
+    except OSError:
+        pass
+    log.setLevel(logging.INFO)
+    threading.excepthook = lambda a: log.error("thread mati", exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+
+    def beat():                          # komputer tidur / proses beku terlihat sebagai jeda
+        t = time.time()
+        while True:
+            time.sleep(5)
+            n = time.time()
+            if n - t > 15:
+                log.warning("server tidak berjalan %.0f detik (komputer tidur atau macet)", n - t - 5)
+            t = n
+    threading.Thread(target=beat, daemon=True).start()
+
+
 def main():
     port = PORT
     if "--port" in sys.argv:
@@ -354,13 +414,12 @@ def main():
     if "--port" not in sys.argv and saved and saved != port and _is_ours(saved):
         return _already(saved)
     for p in range(port, min(port + PORT_TRIES, 65536)):
-        try:
-            srv = Server((HOST, p), H)
+        srv = _bind(p)
+        if srv:
             break
-        except OSError:
-            if _is_ours(p):
-                return _already(p)
-            print(f"Port {p} dipakai aplikasi lain, mencoba port berikutnya...")
+        if _is_ours(p):
+            return _already(p)
+        print(f"Port {p} dipakai aplikasi lain, mencoba port berikutnya...")
     else:
         print(f"Tidak ada port kosong mulai dari {port}. Coba: python -m terminal.server --port 8800")
         return
@@ -371,6 +430,8 @@ def main():
         pass
     url = f"http://{HOST}:{p}/"
     print(f"Quant Lab Terminal berjalan di {url}  (Ctrl+C untuk berhenti)")
+    _log_start()
+    log.info("mulai di port %d", p)
     notify.start()
     threading.Thread(target=_print_mt5, daemon=True).start()   # MT5 bisa lama; jangan menahan server
     if "--no-browser" not in sys.argv:
@@ -378,7 +439,10 @@ def main():
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        pass
+        log.info("berhenti: Ctrl+C")
+    except BaseException:
+        log.exception("berhenti karena galat")
+        raise
 
 
 if __name__ == "__main__":

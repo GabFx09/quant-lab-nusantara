@@ -40,6 +40,7 @@ Tampilan gaya terminal profesional: command line (`XAUUSD GP H4`, `BTCUSD BT`, `
 | FWD | Forward test EMA smart (XAUUSD H1, ETHUSD H1) sejak 29 Nov 2026 tanpa order; dihitung ulang dari candle MT5 yang sudah selesai, dibandingkan dengan backtest. Setelan dibekukan di `forward.py` |
 | ALRT Telegram | Notifikasi Telegram dari server (browser boleh tertutup): entry/close EMA smart saat candle selesai, alert, SL/TP paper, dan (opsional) posisi MT5. Token bot disimpan lokal di `terminal.db`, tidak ikut ke GitHub. Hanya baca, tanpa order |
 | Realtime | Candle GP/MULTI/LP, pita harga, watchlist, dan harga DEEP bergerak per tick MT5 lewat `/api/stream` (dibaca tiap 0,15 detik, hanya baca). EMA ikut per tick; RSI/MACD/ATR/Bollinger/VWAP/tanda dihitung ulang tiap ~2 detik. Tanda pada candle yang belum selesai bisa berubah |
+| Server tahan macet | MT5 dijalankan di proses terpisah (`mt5proc.py`, hanya fungsi baca), jadi MT5 yang macet tidak membekukan server. `Terminal.bat` menyalakan ulang server yang berhenti sendiri. Catatan: `data_cache/terminal.log` |
 | Gambar (GP, MULTI, DEEP) | Toolbar gambar di grafik: garis tren, posisi short/long (TP, SL, R:R), kotak, jalur panah, ukur harga & waktu, panah naik/turun. Klik gambar untuk memilih: muncul panel isi pips/harga (entry, TP, SL), warna, tebal, dan ukuran 1 pip per simbol. Geser titiknya, Delete = hapus, Esc = batal, Ctrl+Z = undo. Tersimpan per simbol (sama di GP/MULTI/DEEP) di `terminal.db`; hanya gambar, tidak mengirim order |
 
 ## Keamanan

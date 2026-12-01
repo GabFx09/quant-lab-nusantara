@@ -1,7 +1,7 @@
 """Sumber data pasar: MT5 Exness (hanya membaca), Binance publik, Yahoo Finance.
 
 Modul ini TIDAK PERNAH mengirim order. Fungsi MT5 yang dipakai hanya: initialize, symbol_select,
-symbol_info, symbol_info_tick, copy_rates_from_pos, account_info.
+fungsi baca di mt5proc.READ_ONLY.
 """
 import threading
 import time
@@ -9,6 +9,8 @@ import time
 import numpy as np
 import pandas as pd
 import requests
+
+from . import mt5proc
 
 MT5_PATH = r"C:\Program Files\MetaTrader 5\terminal64.exe"
 TF_MIN = {"M2": 2, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
@@ -27,7 +29,10 @@ GLOBAL = {"S&P 500": "^GSPC", "Nasdaq 100": "^NDX", "Dow Jones": "^DJI", "IHSG":
 
 _lock = threading.RLock()
 _ylock = threading.Lock()   # yfinance.download tidak aman dipanggil paralel
-_mt5 = None          # modul MetaTrader5 setelah berhasil initialize
+_mt5 = None          # klien MT5 setelah berhasil initialize
+_mt5_ok = 0.0        # terakhir dipastikan hidup
+_mt5_tried = False   # percobaan sambung pertama sudah selesai
+_mt5_busy, _mt5_done, _clock = threading.Event(), threading.Event(), threading.Lock()
 _mt5_err = None
 _mt5_retry = 0.0     # waktu paling cepat mencoba initialize lagi
 _binance_ok = True
@@ -40,33 +45,70 @@ def cached(key, ttl, fn):
     if hit and now - hit[0] < ttl:
         return hit[1]
     val = fn()
-    _cache[key] = (now, val)
+    for k, v in list(_cache.items()):          # buang yang kedaluwarsa, supaya memori tidak terus naik
+        if now - v[0] > v[2] + 60:
+            _cache.pop(k, None)
+    _cache[key] = (now, val, ttl)
     return val
 
 
 # ------------------------------------------------------------------ MT5
 def mt5():
-    """Modul MT5 yang sudah tersambung, atau None."""
-    global _mt5, _mt5_err, _mt5_retry
-    with _lock:
-        if _mt5 is not None:
-            if _mt5.terminal_info() is not None:
-                return _mt5
-            _mt5 = None
-        if time.time() < _mt5_retry:
+    """Klien MT5 (proses terpisah, lihat mt5proc) yang sudah tersambung, atau None. Tidak pernah membekukan server."""
+    global _mt5_err, _mt5_ok
+    m = _mt5
+    if m is not None:
+        if m.alive() and time.time() - _mt5_ok < 1:
+            return m
+        if not _lock.acquire(timeout=5):       # panggilan lain sedang menggantung: pakai sumber cadangan dulu
             return None
         try:
-            import MetaTrader5 as m
-            if m.initialize(path=MT5_PATH, timeout=60000):
-                _mt5, _mt5_err = m, None
-            else:
-                _mt5_err = str(m.last_error())
-                m.shutdown()
-        except Exception as e:  # paket tidak ada / terminal tidak terpasang
+            if _mt5 is m and m.terminal_info() is not None:
+                _mt5_ok = time.time()
+                return m
+            _mt5_err = "MT5 ditutup"
+        except Exception as e:
             _mt5_err = str(e)
-        if _mt5 is None:
-            _mt5_retry = time.time() + 60   # jangan memperlambat setiap request
-        return _mt5
+        finally:
+            _lock.release()
+        _drop(m)
+    with _clock:
+        if _mt5 is None and not _mt5_busy.is_set() and time.time() >= _mt5_retry:
+            _mt5_busy.set()
+            _mt5_done.clear()
+            threading.Thread(target=_connect, daemon=True).start()
+    if not _mt5_tried:
+        _mt5_done.wait(8)                      # hanya sambungan pertama yang ditunggu sebentar
+    return _mt5
+
+
+def _drop(m):
+    global _mt5
+    with _clock:
+        if _mt5 is m:
+            _mt5 = None
+    m.close()
+
+
+def _connect():
+    global _mt5, _mt5_err, _mt5_retry, _mt5_ok, _mt5_tried
+    c = None
+    try:
+        c = mt5proc.Client()
+        if c.initialize(path=MT5_PATH, timeout=60000):
+            _mt5_ok = time.time()
+            _mt5, _mt5_err = c, None
+        else:
+            _mt5_err = str(c.last_error())
+    except Exception as e:                     # paket tidak ada / terminal tidak terpasang / tidak menjawab
+        _mt5_err = str(e)
+    if _mt5 is None:
+        _mt5_retry = time.time() + 60          # jangan mencoba terus-menerus
+        if c is not None:
+            c.close()
+    _mt5_tried = True
+    _mt5_busy.clear()
+    _mt5_done.set()
 
 
 def mt5_status():
@@ -184,7 +226,10 @@ def rates(symbol, tf="H1", n=1500):
             return d, "Yahoo Finance (tidak resmi, bisa tertunda)"
         raise ValueError(f"Data {symbol} {tf} tidak tersedia")
     def mt5_first():
-        d = _mt5_rates(symbol, tf, n)
+        try:
+            d = _mt5_rates(symbol, tf, n)
+        except mt5proc.Down:
+            d = None
         return (d, "MT5 Exness") if d is not None else None
     # MT5 lokal murah dibaca (realtime); Binance/Yahoo tetap disimpan 20 detik
     hit = cached(("rates_mt5", symbol, tf, n), 1 if n <= 2000 else 300, mt5_first)
