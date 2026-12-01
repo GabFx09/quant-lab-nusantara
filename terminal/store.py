@@ -133,10 +133,18 @@ def paper_reset():
         c.execute("DELETE FROM paper_hist")
 
 
+def _tell(kind, texts):
+    """Teruskan ke Telegram (bila disetel). Dipanggil di luar _lock."""
+    if texts:
+        from . import notify
+        for t in texts:
+            notify.push(kind, t)
+
+
 def paper_state():
     with _lock, conn() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM paper_pos ORDER BY id")]
-        out = []
+        out, done = [], []
         for r in rows:
             try:
                 q = data.quote(r["symbol"])
@@ -147,11 +155,15 @@ def paper_state():
                 hit_sl = r["sl"] and ((r["side"] > 0 and px <= r["sl"]) or (r["side"] < 0 and px >= r["sl"]))
                 hit_tp = r["tp"] and ((r["side"] > 0 and px >= r["tp"]) or (r["side"] < 0 and px <= r["tp"]))
                 if hit_sl or hit_tp:
-                    _close(c, r, r["sl"] if hit_sl else r["tp"], "SL" if hit_sl else "TP")
+                    xp, why = (r["sl"], "SL") if hit_sl else (r["tp"], "TP")
+                    _close(c, r, xp, why)
+                    done.append(f"📝 Paper {why}: {'BUY' if r['side'] > 0 else 'SELL'} {r['symbol']} {r['lot']:g} lot, "
+                                f"{r['entry']:g} → {xp:g}\nHasil {_pnl(r['symbol'], r['side'], r['lot'], r['entry'], xp):+.2f} USD (simulasi)")
                     continue
                 r["price"], r["pnl"] = px, _pnl(r["symbol"], r["side"], r["lot"], r["entry"], px)
             out.append(r)
         hist = [dict(r) for r in c.execute("SELECT * FROM paper_hist ORDER BY closed")]
+    _tell("paper", done)
     realized = sum(h["pnl"] for h in hist)
     floating = sum(r.get("pnl") or 0 for r in out)
     return {"start": START_BALANCE, "balance": START_BALANCE + realized, "equity": START_BALANCE + realized + floating,
@@ -219,6 +231,9 @@ def alert_delete(i):
         c.execute("DELETE FROM alerts WHERE id=?", (int(i),))
 
 
+_fired = []
+
+
 def alerts_check():
     from . import quant
     fired = []
@@ -231,7 +246,7 @@ def alerts_check():
             try:
                 if a["kind"] == "signal":
                     pos = data.cached(("alertsig", a["symbol"], a["tf"]), 20, lambda: int(
-                        quant.pos_ema_cross(data.rates(a["symbol"], a["tf"], 600)[0])[-1]))
+                        quant.pos_ema_cross(data.rates(a["symbol"], a["tf"], 600)[0].iloc[:-1])[-1]))   # candle selesai saja
                     a["current"] = pos
                     if a["last_pos"] is None:
                         c.execute("UPDATE alerts SET last_pos=? WHERE id=?", (pos, a["id"]))
@@ -252,7 +267,11 @@ def alerts_check():
                                       "time": int(time.time())})
             except Exception as e:
                 a["error"] = str(e)
-    return {"alerts": rows, "fired": fired}
+    _tell("alert", ["⏰ ALERT " + x["text"] for x in fired])
+    # pemeriksaan bisa dipicu server maupun browser: simpan sebentar supaya browser tetap menerima
+    now = int(time.time())
+    _fired[:] = [x for x in _fired if now - x["time"] < 60] + fired
+    return {"alerts": rows, "fired": list(_fired)}
 
 
 def kv_get(k):

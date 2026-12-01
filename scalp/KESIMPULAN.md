@@ -158,3 +158,22 @@ Angka setelah koreksi:
 Forward test (tab FWD, `terminal/forward.py`): setelan dibekukan, sinyal sejak 29 Nov 2026 UTC. Perkiraan trade agar rata-rata backtest terbedakan dari nol (t = 2): XAU ~250 trade (~5 tahun), ETH ~450 trade (~4,5 tahun). 2-3 bulan hanya cukup untuk melihat kejanggalan besar.
 
 Sudah diperbaiki: `quant.trim_sparse` (dipakai BT, RANK, OPT, SEAS, PORT) membuang awal riwayat intraday yang berisi bar harian.
+
+## Update 1 Des 2026: periode EMA terbaik? (`ema_periods.py`)
+
+138 kombinasi (cepat 5–20 × lambat 21–100 × tren 100–400), EMA cross / smart / long-only, 8 pair, H1 dan H4: 4.692 uji, ambang Bonferroni t ≈ 4,4. t tertinggi 3,68, jadi **tidak ada yang lolos**. GBPUSD dan USDJPY H4 dilewati (MT5 tidak memberi data). Data sampai 27 Nov; forward test tidak disentuh.
+
+| Pair | Tetap 9/21/200 | Terbaik di seluruh data (bukan uji bersih) | Walk-forward: pilih ulang vs 9/21/200 tetap | Putusan |
+|---|---|---|---|---|
+| XAUUSD H1 smart | 0,88 (t 2,75), peringkat 6/138 | 7/21/100: 0,94 | 0,38 vs **1,11** | Tetap 9/21/200 |
+| XAUUSD H1 cross long-only | 0,74 (t 2,30) | 9/40/100: 0,98 (t 3,07) | **1,03** vs 0,87 | Kandidat, ikut tren naik emas |
+| ETHUSD H1 smart (3x gagal) | 1,01 (t 2,64), peringkat 12/138 | 9/75/300: 1,24; 9/21/300: 1,17 | 0,02 vs **0,72** | Tetap 9/21/200 |
+| ETHUSD H4 cross | 0,65 (t 1,92), peringkat 100/138 | 7/75/400: 1,11 (t 3,28) | **0,81** vs 0,41 | Kandidat 7/75/300–400, paruh 2 melemah (1,52 → 0,55) |
+| BTCUSD H4 cross long-only | 0,88 (t 2,61) | 7/100/200: 1,09 (t 3,24) | 0,47 vs **0,69** | Tetap 9/21/200 |
+| BTCUSD H1 smart | 0,22 | 15/75/400: 0,88, n = 98 | −0,58 vs 0,00 | Jangan dipakai |
+| XAGUSD, USTEC, EURUSD, GBPUSD, USDJPY | −0,21 s.d. 0,41 | paling tinggi 0,82 | campuran | Tidak ada edge yang bisa diandalkan |
+
+Catatan:
+- Memilih periode terbaik dari masa lalu hampir tidak memprediksi masa depan (korelasi Sharpe paruh 1 dengan paruh 2 rata-rata 0,08). Pilih ulang tiap tahun hanya mengalahkan 9/21/200 tetap di 14 dari 34 kasus.
+- 9/21/200 beserta jumlah gagal dan batas ATR dulu dipilih dari data yang sama, jadi kolom "tetap" juga bukan uji bersih.
+- Swap memakai tarif hari ini untuk seluruh riwayat. Setelan terminal dan forward test tidak diubah.

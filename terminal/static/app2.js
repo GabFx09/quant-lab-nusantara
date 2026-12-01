@@ -173,7 +173,7 @@ async function muLoad(auto) {                        // auto = penyegaran berkal
       m.e1.setData(ln(d.ema_fast)); m.e2.setData(ln(d.ema_slow)); m.e3.setData(ln(d.ema_trend));
       const p = dig(d.candles.at(-1)[4]);
       m.k.applyOptions({priceFormat: {type: "price", precision: p, minMove: 1 / 10 ** p}});
-      if (m.key !== s + t) { m.c.timeScale().fitContent(); m.key = s + t; }
+      if (m.key !== s + t) { autoPrice(m.c); m.c.timeScale().fitContent(); m.key = s + t; }
       muHead(i);
     } catch (e) { $("mu-p" + i).innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   }));

@@ -167,12 +167,14 @@
 
 <!-- ===================== WORKSPACE ===================== -->
 <section class="page" id="ALRT">
-  <div class="pn"><div class="ph"><h3>Alert</h3><span class="sub">dicek tiap 15 dtk selama terminal terbuka · notifikasi browser + bunyi</span><span class="code">ALRT</span></div>
+  <div class="pn"><div class="ph"><h3>Alert</h3><span class="sub">dicek tiap 5 dtk selama terminal terbuka · notifikasi browser + bunyi + Telegram</span><span class="code">ALRT</span></div>
     <div class="tb"><input id="al-sym" class="sym" value="XAUUSD" list="symlist">
       <select id="al-kind"><option value="above">harga naik ke atas</option><option value="below">harga turun ke bawah</option><option value="signal">sinyal EMA berubah</option></select>
       <input id="al-lvl" type="number" step="any" placeholder="level" class="w"><select id="al-tf"><option>H1</option><option selected>H4</option><option>D1</option></select>
       <input id="al-note" placeholder="catatan" class="w"><button class="pri" id="al-add">TAMBAH</button><button id="al-perm">Izinkan notifikasi</button></div>
     <div class="pb flush"><table id="al-tab"></table></div></div>
+  <div class="pn"><div class="ph"><h3>Notifikasi Telegram</h3><span class="sub" id="tg-st"></span><span class="code">TG</span></div>
+    <div class="pb" id="tg-out"></div></div>
   <div class="pn"><div class="ph"><h3>Log alert sesi ini</h3></div><div class="pb" id="al-log"><p class="dim">Belum ada.</p></div></div>
 </section>
 <section class="page" id="ACCT">

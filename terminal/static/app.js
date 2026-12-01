@@ -59,6 +59,8 @@ const chartOpts = {layout: {background: {color: "#0a0a0a"}, textColor: "#a0a0a0"
   grid: {vertLines: {color: "#151515"}, horzLines: {color: "#151515"}}, rightPriceScale: {borderColor: "#262626"},
   timeScale: {borderColor: "#262626", timeVisible: true, secondsVisible: false}, crosshair: {mode: 0}, autoSize: true};
 function mkChart(el, extra = {}) { el.innerHTML = ""; return LWC.createChart(el, {...chartOpts, ...extra, timeScale: {...chartOpts.timeScale, ...(extra.timeScale || {})}}); }
+// menggeser sumbu harga mematikan skala otomatis; pair/TF baru harus menyalakannya lagi, kalau tidak candlenya di luar layar
+const autoPrice = c => c.priceScale("right").applyOptions({autoScale: true});
 function toast(msg) {
   const d = document.createElement("div"); d.textContent = msg; $("toast").appendChild(d); setTimeout(() => d.remove(), 9000);
 }
@@ -250,6 +252,7 @@ async function lpChart() {
     const ln = a => a.filter(p => p[1] != null).map(p => ({time: p[0], value: p[1]}));
     lpE1.setData(ln(d.ema_fast)); lpE2.setData(ln(d.ema_slow)); lpE3.setData(ln(d.ema_trend));
     lpS.applyOptions({priceFormat: {type: "price", precision: dig(d.candles.at(-1)[4]), minMove: 1 / 10 ** dig(d.candles.at(-1)[4])}});
+    if (lpC.sym !== d.symbol) { lpC.sym = d.symbol; autoPrice(lpC); lpC.timeScale().resetTimeScale(); }
     $("lp-ct").textContent = `${lpSym} H1`;
     $("lp-cs").innerHTML = `posisi strategi: ${posTag(d.position)}`;
   } catch (e) { $("lp-cs").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
@@ -354,7 +357,11 @@ function gpDraw(keep) {
   if (low === "RSI") { G.l1.setData(ln(d.rsi)); G.rl = [30, 70].map(v => G.l1.createPriceLine({price: v, color: "#444", lineStyle: 2, axisLabelVisible: false})); }
   if (low === "MACD") { G.l1.setData(ln(d.macd)); G.l2.setData(ln(d.macd_sig)); G.lh.setData(ln(d.macd_hist).map(x => ({...x, color: x.value >= 0 ? "#0f5a2a" : "#6a1414"}))); }
   if (low === "ATR") G.l1.setData(ln(d.atr));
-  if (!keep) G.c.timeScale().setVisibleLogicalRange({from: d.candles.length - 220, to: d.candles.length + 6});
+  const key = d.symbol + d.tf;
+  if (!keep || G.key !== key) {                      // pair/TF berganti: tampilan lama tidak berlaku lagi
+    G.key = key; autoPrice(G.c); autoPrice(G.l);
+    G.c.timeScale().setVisibleLogicalRange({from: d.candles.length - 220, to: d.candles.length + 6});
+  }
 }
 let gSeq = 0, gManual = 0;
 async function gp(reset, keep, auto) {               // auto = penyegaran berkala: pakai permintaan terakhir, bukan isi kotak
@@ -761,7 +768,39 @@ $("al-add").onclick = async () => {
   catch (e) { toast(e.message); }
 };
 $("al-perm").onclick = () => "Notification" in window && Notification.requestPermission().then(p => toast("Notifikasi: " + p));
-function ALRT() { pollAlerts(); }
+function ALRT() { pollAlerts(); TG(); }
+// ---------- Telegram
+const TGK = {entry: "Sinyal ENTRY (EMA smart, candle selesai)", exit: "Sinyal CLOSE / keluar (EMA smart)", ready: "Peringatan SIAP ENTRY (belum entry, lebih sering)", alert: "Alert harga & sinyal di atas", paper: "Paper trading kena SL/TP", mt5: "Posisi akun MT5 saya dibuka/ditutup (lot & hasil ikut terkirim)"};
+let tgChats = null;
+async function TG() { try { tgDraw(await api("notify")); } catch (e) { fail($("tg-out"), e); } }
+function tgHead(s) {
+  const er = Object.entries(s.errors || {}).map(([k, v]) => `${k}: ${v}`).join(" · ");
+  $("tg-st").innerHTML = !s.chat ? '<span class="amb">belum disetel</span>' : s.enabled ? `<span class="up">● aktif</span> → ${esc(s.chat)}` : '<span class="dn">○ dimatikan</span>';
+  return `${s.last_check ? "cek terakhir " + hm(s.last_check) : "belum dicek"} · ${s.last_sent ? "pesan terakhir " + dt(s.last_sent) : "belum ada pesan"}${s.pending ? ` · ${s.pending} menunggu kirim` : ""}` +
+    (s.last_error ? ` · <span class="err">${esc(s.last_error)}</span>` : "") + (er ? ` · <span class="err">${esc(er)}</span>` : "");
+}
+function tgDraw(s) {
+  const head = tgHead(s), btn = (id, t, c = "") => `<button id="${id}" class="${c}">${t}</button>`;
+  $("tg-out").innerHTML = !s.has_token ? `<ol style="margin:4px 0;padding-left:20px;line-height:1.7"><li>Di Telegram buka <b class="amb">@BotFather</b>, kirim <b>/newbot</b>, ikuti sampai mendapat token.</li>
+      <li>Tempel token di sini. Jangan bagikan ke siapa pun; token disimpan di komputer ini saja.</li></ol>
+      <div class="tb"><input id="tg-tok" type="password" autocomplete="off" placeholder="token dari BotFather" style="width:360px">${btn("tg-save", "SIMPAN TOKEN", "pri")}</div>`
+    : `<div class="tb"><span>Bot <a class="amb" href="https://t.me/${encodeURIComponent(s.bot || "")}" target="_blank" rel="noopener noreferrer">@${esc(s.bot)}</a></span>${btn("tg-find", s.chat ? "Ganti chat" : "CARI CHAT", s.chat ? "" : "pri")}
+      ${s.chat ? btn("tg-test", "Kirim pesan uji") : '<span class="dim">kirim /start ke bot itu dari Telegram Anda dulu, lalu klik CARI CHAT</span>'}${btn("tg-clear", "Hapus token")}</div>` +
+      (tgChats ? `<div class="tb">${tgChats.length ? "Pilih chat Anda: " + tgChats.map(c => `<button data-chat="${esc(c.id)}">${esc(c.name)}</button>`).join(" ") : '<span class="amb">Belum ada pesan masuk. Kirim /start ke bot, lalu cari lagi.</span>'}</div>` : "") +
+      (s.chat ? `<div style="padding:6px;display:grid;gap:4px"><label><input type="checkbox" id="tg-on" ${s.enabled ? "checked" : ""}> <b class="amb">Kirim notifikasi</b></label>
+        ${Object.entries(TGK).map(([k, t]) => `<label style="padding-left:18px"><input type="checkbox" data-tgk="${k}" ${s.on[k] ? "checked" : ""}> ${t}</label>`).join("")}
+        <label>Pair sinyal <input id="tg-pairs" value="${esc(s.pairs.join(", "))}" style="width:420px" title="Format SIMBOL:TF, pisahkan koma"></label>
+        <div>${btn("tg-opt", "SIMPAN", "pri")} <span class="dim" id="tg-info">${head}</span></div></div>` : `<p class="dim" id="tg-info">${head}</p>`) +
+      `<div class="note">Terminal.bat, MT5, dan internet harus hidup; browser boleh ditutup. Sinyal dikirim setelah candle selesai. XAUUSD:H1 dan ETHUSD:H1 hanya <b>kandidat</b> (belum terbukti); pair lain hanya informasi. Tidak ada order yang dikirim.</div>`;
+  const act = (id, path, body, after) => { const b = $(id); if (b) b.onclick = async () => { b.disabled = true; try { const r = await api("notify/" + path, body()); after ? after(r) : tgDraw(r); } catch (e) { toast(e.message); } finally { b.disabled = false; } }; };
+  act("tg-save", "token", () => ({token: $("tg-tok").value}), r => { tgChats = null; tgDraw(r); });
+  act("tg-find", "chats", () => ({}), r => { tgChats = r.chats; TG(); });
+  act("tg-test", "test", () => ({}), r => { tgDraw(r); toast("Pesan uji terkirim"); });
+  act("tg-opt", "options", () => ({enabled: $("tg-on").checked, on: Object.fromEntries(Object.keys(TGK).map(k => [k, document.querySelector(`[data-tgk=${k}]`).checked])), pairs: $("tg-pairs").value.split(/[,\s]+/).filter(Boolean)}), r => { tgDraw(r); toast("Setelan Telegram disimpan"); });
+  const cl = $("tg-clear"); if (cl) cl.onclick = async () => { if (confirm("Hapus token dan matikan notifikasi Telegram?")) { tgChats = null; try { tgDraw(await api("notify/clear", {})); } catch (e) { toast(e.message); } } };
+  $("tg-out").querySelectorAll("[data-chat]").forEach(b => b.onclick = async () => { try { const r = await api("notify/chat", {id: b.dataset.chat}); tgChats = null; tgDraw(r); } catch (e) { toast(e.message); } });
+}
+every("ALRT", 10000, async () => { const s = await api("notify"); if ($("tg-info")) $("tg-info").innerHTML = tgHead(s); });
 
 // ============================================================ AKUN MT5
 async function ACCT(quiet) {

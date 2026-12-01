@@ -132,10 +132,10 @@ const DRAW = (() => {
     const D = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.round(s % 3600 / 60);
     return [D && D + " hari", h && h + " jam", m && m + " mnt"].filter(Boolean).join(" ") || "0 mnt";
   };
-  function label(c, txt, x, y, bg, W) {
-    c.font = "11px Consolas, monospace";
+  function label(c, txt, x, y, bg, W, fs = 11) {
+    c.font = fs + "px Consolas, monospace";
     const w = c.measureText(txt).width + 10, l = x + w / 2 < 0 || x - w / 2 > W ? x - w / 2 : Math.max(0, Math.min(W - w, x - w / 2));
-    c.fillStyle = bg; c.fillRect(l, y - 9, w, 18);
+    c.fillStyle = bg; c.fillRect(l, y - fs * .8, w, fs * 1.6);
     c.fillStyle = ink(bg); c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(txt, l + 5, y);
   }
   function arrowHead(c, a, b, s = 9) {
@@ -177,9 +177,11 @@ const DRAW = (() => {
       c.fillStyle = C2 + "2e"; c.fillRect(a.x, a.y, w, sl.y - a.y);
       [[b.y, C], [sl.y, C2], [a.y, "#bbbbbb"]].forEach(([y, col]) => { c.strokeStyle = col; seg(c, {x: a.x, y}, {x: a.x + w, y}); });
       const rr = Math.abs(T - E) / Math.abs(E - S), df = z => `${pips(v, Math.abs(z - E))} (${num(Math.abs(z / E - 1) * 100, 2)}%)`;
-      label(c, `TP ${pf(T)}  ${df(T)}`, mx, b.y + s * 10, C, W);
-      label(c, `SL ${pf(S)}  ${df(S)}`, mx, sl.y - s * 10, C2, W);
-      label(c, `${o.k === "long" ? "LONG" : "SHORT"} ${pf(E)}  R:R ${Number.isFinite(rr) ? num(rr, 2) : "—"}`, mx, a.y, "#333333", W);
+      if (on) {                                  // teks hanya saat dipilih, supaya grafik tidak tertutup
+      label(c, `TP ${pf(T)}  ${df(T)}`, mx, b.y + s * 8, C, W, 9);
+      label(c, `SL ${pf(S)}  ${df(S)}`, mx, sl.y - s * 8, C2, W, 9);
+      label(c, `${o.k === "long" ? "LONG" : "SHORT"} ${pf(E)}  R:R ${Number.isFinite(rr) ? num(rr, 2) : "—"}`, mx, a.y, "#333333", W, 9);
+      }
     } else if (o.k === "up" || o.k === "down") {
       c.fillStyle = C;
       c.beginPath(); arrowPoly(a, o.k, w0).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill();

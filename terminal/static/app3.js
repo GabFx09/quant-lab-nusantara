@@ -9,6 +9,8 @@ async function dpLoad(keep) {                        // keep = penyegaran berkal
   const my = ++dpSeq;
   if (!keep) dpManual = my;
   const sym = ($("dp-sym").value.trim() || $("dp-sym").dataset.prev || "XAUUSD").toUpperCase();
+  // ukuran level pair lama (mis. 0.5 untuk XAU) tidak cocok untuk pair baru: kembali ke otomatis, kecuali baru diisi
+  if (!keep) { if (DP.sym && DP.sym !== sym && $("dp-step").value === DP.step) $("dp-step").value = ""; DP.sym = sym; DP.step = $("dp-step").value; }
   const q = keep ? DP.req : `deep?symbol=${encodeURIComponent(sym)}&tf=${$("dp-tf").value}&hours=${$("dp-h").value}${$("dp-step").value ? "&step=" + encodeURIComponent($("dp-step").value) : ""}`;
   try {
     const d = await api(q);

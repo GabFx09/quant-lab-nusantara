@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import data, deep, feeds, forward, live, perf, quant, store
+from . import data, deep, feeds, forward, live, notify, perf, quant, store
 
 HOST, PORT = "127.0.0.1", 8765
 PORT_TRIES = 20   # port dipakai aplikasi lain -> coba port berikutnya
@@ -87,6 +87,8 @@ def api_get(path, q):
         return quant.scan(_syms(q, data.WATCHLIST, cap=150), tfs)
     if path == "/api/forward":
         return forward.run()
+    if path == "/api/notify":
+        return notify.status()
     if path == "/api/drawings":
         return store.drawings_get(_sym(q))
     if path == "/api/spec":
@@ -198,6 +200,18 @@ def api_post(path, b):
         syms = [_sym({"symbol": [s_]}) for s_ in (b.get("symbols") or [])][:30]
         store.kv_set("watchlist", ",".join(syms))
         return {"watchlist": syms}
+    if path == "/api/notify/token":
+        return notify.set_token(b.get("token"))
+    if path == "/api/notify/chats":
+        return notify.chats()
+    if path == "/api/notify/chat":
+        return notify.set_chat(b.get("id"))
+    if path == "/api/notify/options":
+        return notify.set_options(b)
+    if path == "/api/notify/test":
+        return notify.test()
+    if path == "/api/notify/clear":
+        return notify.clear()
     if path == "/api/drawings/set":
         return store.drawings_set(_sym({"symbol": [b["symbol"]]}), b.get("items"), b.get("pip"))
     if path == "/api/journal/import":
@@ -274,7 +288,7 @@ class H(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes(), mimetypes.guess_type(p.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        if not self._host_ok() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if not self._host_ok() or (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
             return self._send(403, {"error": "ditolak"})
         n = int(self.headers.get("Content-Length") or 0)
         try:
@@ -357,6 +371,7 @@ def main():
         pass
     url = f"http://{HOST}:{p}/"
     print(f"Quant Lab Terminal berjalan di {url}  (Ctrl+C untuk berhenti)")
+    notify.start()
     threading.Thread(target=_print_mt5, daemon=True).start()   # MT5 bisa lama; jangan menahan server
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)
